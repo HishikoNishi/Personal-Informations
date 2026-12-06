@@ -1,4 +1,4 @@
-import { ICONS, MAX_IMAGES, MAX_PROJECTS, PROJECT_STYLES, SECTION_KEYS, type EditableField, type ProjectDocument, type SectionDocument, type SectionKey, type Visibility } from "./model";
+import { ICONS, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_PROJECTS, PROJECT_STYLES, SECTION_KEYS, type EditableField, type ProjectDocument, type SectionDocument, type SectionKey, type Visibility } from "./model";
 
 const own = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 export const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -132,7 +132,7 @@ export function validateImageInput(value: unknown): value is { id?: string; mime
   return isRecord(value) && (value.id === undefined || (typeof value.id === "string" && idPattern.test(value.id))) &&
     ["image/jpeg", "image/png", "image/webp"].includes(String(value.mime)) && Array.isArray(value.bytes) &&
     typeof value.category === "string" && value.category.trim().length > 0 && value.category.length <= 60 && !/[\u0000-\u001f\u007f]/.test(value.category) &&
-    value.bytes.length > 0 && value.bytes.length <= 600 * 1024 && value.bytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255) &&
+    value.bytes.length > 0 && value.bytes.length <= MAX_IMAGE_BYTES && value.bytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255) &&
     isRecord(value.caption) && isVisibility(value.caption.visibility) && localized(value.caption.value, 300) &&
     Number.isInteger(value.position) && (value.position as number) >= 0 && isVisibility(value.visibility) &&
     (value.visibility === "private" || value.visibility === "public");

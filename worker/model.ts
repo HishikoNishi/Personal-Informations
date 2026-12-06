@@ -42,5 +42,5 @@ export const ICONS = ["overview", "code", "projects", "person", "leaf", "style",
 export const PROJECT_STYLES = ["sage", "music", "clinic", "neutral"] as const;
 export const MAX_PROJECTS = 20;
 export const MAX_IMAGES = 100;
-export const MAX_IMAGE_BYTES = 600 * 1024;
+export const MAX_IMAGE_BYTES = 1536 * 1024;
 

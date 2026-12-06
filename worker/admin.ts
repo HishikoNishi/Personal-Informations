@@ -83,7 +83,7 @@ async function importBackup(env: Env, request: Request): Promise<Response> {
     let bytes: Uint8Array;
     try { bytes = Uint8Array.from(atob(encodedBytes), (character) => character.charCodeAt(0)); }
     catch { return json({ error: "Dữ liệu ảnh trong bản sao lưu không hợp lệ." }, 400); }
-    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES || !imageMagicMatches(normalizedItem.mime, bytes)) return json({ error: "Ảnh phải là JPEG, PNG hoặc WebP hợp lệ dưới 600 KB." }, 400);
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES || !imageMagicMatches(normalizedItem.mime, bytes)) return json({ error: `Ảnh phải là JPEG, PNG hoặc WebP hợp lệ dưới ${MAX_IMAGE_BYTES / (1024 * 1024)} MB.` }, 400);
     imageRows.push({ id: normalizedItem.id as string, mime: normalizedItem.mime as string, category: normalizedItem.category as string, bytes, caption: normalizedItem.caption, position: normalizedItem.position as number, visibility: normalizedItem.visibility as string, created_at: typeof normalizedItem.created_at === "string" ? normalizedItem.created_at : new Date().toISOString() });
   }
 
@@ -97,12 +97,12 @@ async function importBackup(env: Env, request: Request): Promise<Response> {
 
 async function createImage(env: Env, request: Request): Promise<Response> {
   const declared = Number(request.headers.get("Content-Length") ?? 0);
-  if (declared > MAX_IMAGE_BYTES + 16_384) return json({ error: "Ảnh vượt quá 600 KB." }, 413);
+  if (declared > MAX_IMAGE_BYTES + 16_384) return json({ error: `Ảnh vượt quá ${MAX_IMAGE_BYTES / (1024 * 1024)} MB.` }, 413);
   let form: FormData;
   try { form = await request.formData(); }
   catch { return json({ error: "Dữ liệu ảnh không hợp lệ." }, 400); }
   const file = form.get("file");
-  if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return json({ error: "Chỉ nhận JPEG, PNG hoặc WebP dưới 600 KB." }, 400);
+  if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return json({ error: `Chỉ nhận JPEG, PNG hoặc WebP dưới ${MAX_IMAGE_BYTES / (1024 * 1024)} MB.` }, 400);
   const category = form.get("category");
   if (typeof category !== "string" || !category.trim() || category.trim().length > 60 || /[\u0000-\u001f\u007f]/.test(category)) return json({ error: "Phân loại ảnh không hợp lệ." }, 400);
   const bytes = new Uint8Array(await file.arrayBuffer());
