@@ -11,7 +11,7 @@ export type AdminContent = {
 export type ViewProject = Omit<Project, "style"> & { id: string; liveUrl: string; style: Project["style"] | "neutral" };
 export type ViewHobby = Omit<ProfileCell, "value"> & { value?: LocalizedText | LocalizedText[]; hint?: LocalizedText };
 export type ViewContact = { id: string; label: LocalizedText; icon: IconName; mark?: string; value: string; url: string };
-export type ViewImage = { id: string; caption: LocalizedText; url: string };
+export type ViewImage = { id: string; category: string; caption: LocalizedText; url: string };
 export type ViewProfile = {
   nickname: LocalizedText;
   fullName: LocalizedText;
@@ -95,7 +95,10 @@ export function publicToView(value: unknown, adminPreview = false): ViewProfile 
   const sections = value.sections;
   const hero = fields(sections.hero);
   const descriptions = {} as Record<TabId, LocalizedText>;
-  for (const id of Object.keys(bundledProfile.tabDescriptions) as TabId[]) descriptions[id] = asText(unwrap(hero[`tabDescription_${id}`]));
+  for (const id of Object.keys(bundledProfile.tabDescriptions) as TabId[]) {
+    const description = unwrap(hero[`tabDescription_${id}`]);
+    descriptions[id] = isObject(description) && typeof description.vi === "string" ? asText(description) : bundledProfile.tabDescriptions[id];
+  }
   const projects = value.projects.filter(isObject).map((project, index): ViewProject => {
     const row = fields(project);
     const style = asString(unwrap(row.style));
@@ -125,7 +128,7 @@ export function publicToView(value: unknown, adminPreview = false): ViewProfile 
   const photoValue = asString(unwrap(hero.photo));
   const photoId = photoValue.match(/^\/api\/images\/([^/?#]+)/)?.[1];
   const photo = photoId && privateImageIds.has(photoId) ? "" : photoId && adminPreview ? `/api/admin/images/${encodeURIComponent(photoId)}` : photoValue;
-  const images = imageMetadata.filter((image) => image.visibility !== "private" && asString(image.id) !== avatarId).map((image) => ({ id: asString(image.id), caption: asText(unwrap(image.caption)), url: `/api/${adminPreview ? "admin/" : ""}images/${encodeURIComponent(asString(image.id))}` }));
+  const images = imageMetadata.filter((image) => image.visibility !== "private" && asString(image.id) !== avatarId).map((image) => ({ id: asString(image.id), category: asString(image.category) || "Chưa phân loại", caption: asText(unwrap(image.caption)), url: `/api/${adminPreview ? "admin/" : ""}images/${encodeURIComponent(asString(image.id))}` }));
   return {
     nickname: asText(unwrap(hero.nickname)), fullName: asText(unwrap(hero.fullName)), monogram: asString(unwrap(hero.monogram)) || "HN",
     location: asText(unwrap(hero.location)), intro: asText(unwrap(hero.intro)), photo, tabDescriptions: descriptions,

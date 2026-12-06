@@ -169,10 +169,39 @@ function ProjectBrowser() {
   </div>;
 }
 
+function imageCategoryLabel(category: string, language: Language): string {
+  if (language === "en") {
+    if (category === "Đi chơi") return "Outings";
+    if (category === "Game") return "Games";
+    if (category === "Chưa phân loại") return "Uncategorized";
+    if (category === "Ảnh đại diện") return "Profile photos";
+  }
+  return category;
+}
+
+function ImageGallery() {
+  const language = useContext(LanguageContext);
+  const viewProfile = useContext(ProfileContext);
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const categories = [...new Set(viewProfile.images.map((image) => image.category))]
+    .sort((left, right) => left.localeCompare(right, language === "vi" ? "vi" : "en"));
+  const images = viewProfile.images.filter((image) => !selectedCategory || image.category === selectedCategory);
+  if (!viewProfile.images.length) return <EmptyState />;
+  return <div className="image-gallery-browser">
+    <div className="gallery-heading"><span className="cell-label">{t(language, "gallery")}</span><span>{t(language, "galleryCaption")}</span></div>
+    {categories.length > 1 && <div className="project-filters" role="group" aria-label={t(language, "imageCategory")}>
+      <button className={`project-filter${selectedCategory === "" ? " selected" : ""}`} aria-pressed={selectedCategory === ""} onClick={() => setSelectedCategory("")}>{t(language, "allImageCategories")}</button>
+      {categories.map((category) => <button key={category} className={`project-filter${selectedCategory === category ? " selected" : ""}`} aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(category)}>{imageCategoryLabel(category, language)}</button>)}
+    </div>}
+    <div className="photo-gallery">{images.map((image) => <GalleryPhoto key={image.id} image={image} />)}</div>
+  </div>;
+}
+
 function TabContent({ active, onNavigate }: { active: TabId; onNavigate: (index: number) => void }) {
   const language = useContext(LanguageContext);
   const viewProfile = useContext(ProfileContext);
   const hideEmpty = useContext(HideEmptyContext);
+  if (active === "anh") return <ImageGallery />;
   if (active === "tong-quan") return <><CellGrid cells={viewProfile.overview} /><OverviewDetails onNavigate={onNavigate} /></>;
   if (active === "ky-nang") return <div className="info-grid skills-grid">{viewProfile.skills.map((group, i) => <InfoCell key={text(group.label, language)} label={text(group.label, language)} number={`0${i + 1}`} wide={i === viewProfile.skills.length - 1}><div className="chips">{group.items.map((item) => <Chip key={text(item, language)} variant={i === 0 ? "accent" : "default"}>{text(item, language)}</Chip>)}</div></InfoCell>)}</div>;
   if (active === "du-an") return <ProjectBrowser />;
@@ -182,7 +211,7 @@ function TabContent({ active, onNavigate }: { active: TabId; onNavigate: (index:
       : text(value, language) ? [text(value, language)] : [];
     const hobbies = hideEmpty ? viewProfile.hobbies.filter((cell) => hobbyTexts(cell.value).length > 0) : viewProfile.hobbies;
     if (!hobbies.length) return <EmptyState />;
-    return <><div className="info-grid">{hobbies.map((cell, i) => { const values = hobbyTexts(cell.value); return <div className="info-cell" key={text(cell.label, language)}><span className={`hobby-icon hobby-icon-${i}`}><Icon name={i === 0 ? "music" : i === 1 ? "overview" : "camera"} size={20} /></span><div className="cell-label"><span>{text(cell.label, language)}</span><span className="cell-number">0{i + 1}</span></div><p className="cell-hint">{text(cell.hint, language)}</p><div className="cell-value">{values.length ? <div className="chips">{values.map((value, index) => <span className="chip hobby-value-chip" key={`${value}-${index}`}>{value}</span>)}</div> : <PlaceholderTag />}</div></div>; })}</div><div className="gallery-heading"><span className="cell-label">{t(language, "gallery")}</span><span>{t(language, "galleryCaption")}</span></div><div className="photo-gallery">{viewProfile.images.length ? viewProfile.images.map((image) => <GalleryPhoto key={image.id} image={image} />): [1, 2, 3, 4].map((i) => <div className="gallery-placeholder" key={i} aria-label={language === "vi" ? `Ảnh ${i} chưa điền` : `Photo ${i} not filled in`}><span className="gallery-index">0{i}</span><Icon name="camera" size={22} /><PlaceholderTag /><span className="gallery-caption">{t(language, "galleryMoment")}</span></div>)}</div></>;
+    return <><div className="info-grid">{hobbies.map((cell, i) => { const values = hobbyTexts(cell.value); return <div className="info-cell" key={text(cell.label, language)}><span className={`hobby-icon hobby-icon-${i}`}><Icon name={i === 0 ? "music" : i === 1 ? "overview" : "camera"} size={20} /></span><div className="cell-label"><span>{text(cell.label, language)}</span><span className="cell-number">0{i + 1}</span></div><p className="cell-hint">{text(cell.hint, language)}</p><div className="cell-value">{values.length ? <div className="chips">{values.map((value, index) => <span className="chip hobby-value-chip" key={`${value}-${index}`}>{value}</span>)}</div> : <PlaceholderTag />}</div></div>; })}</div></>;
   }
   if (active === "tinh-cach") return <CellGrid cells={viewProfile.personality} />;
   if (active === "loi-song") return <CellGrid cells={viewProfile.lifestyle} />;
@@ -412,7 +441,7 @@ export default function App() {
     } catch (error) { setSaveError(error instanceof Error ? error.message : uiText("saveError")); }
     finally { setBusy(false); }
   };
-  const resizeAndUpload = async (files: File[], caption = { vi: "", en: "" }, replaceId?: string) => {
+  const resizeAndUpload = async (files: File[], category: string, replaceId?: string) => {
     setBusy(true);
     let uploadedCount = 0;
     const errors: string[] = [];
@@ -450,7 +479,7 @@ export default function App() {
           }
           if (!["image/jpeg", "image/png", "image/webp"].includes(blob.type)) throw new Error(uiText("imageCompressionFailed"));
           const extension = blob.type === "image/jpeg" ? "jpg" : blob.type === "image/png" ? "png" : "webp";
-          const form = new FormData(); form.set("file", new File([blob], `upload.${extension}`, { type: blob.type })); form.set("caption", JSON.stringify({ value: caption, visibility: "public" })); if (replaceId) form.set("replaceId", replaceId);
+          const form = new FormData(); form.set("file", new File([blob], `upload.${extension}`, { type: blob.type })); form.set("category", category); form.set("caption", JSON.stringify({ value: { vi: "", en: "" }, visibility: "public" })); if (replaceId) form.set("replaceId", replaceId);
           const response = await api("/api/admin/images", { method: "POST", body: form }); const uploaded = await response.json() as AdminContent["images"][number];
           setAdminContent((previous) => previous ? { ...previous, images: previous.images.some((row) => row.id === uploaded.id) ? previous.images.map((row) => row.id === uploaded.id ? { ...uploaded, visibility: "public" as const } : row) : [...previous.images, { ...uploaded, visibility: "public" as const }], sections: active === 0 ? { ...previous.sections, hero: { ...previous.sections.hero, fields: { ...previous.sections.hero.fields, photo: { value: `/api/images/${uploaded.id}`, visibility: "public" } } } } : previous.sections } : previous);
           uploadedCount += 1;

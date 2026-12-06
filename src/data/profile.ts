@@ -10,7 +10,8 @@ export type TabId =
   | "loi-song"
   | "phong-cach"
   | "suc-khoe"
-  | "lien-he";
+  | "lien-he"
+  | "anh";
 export type ProfileCell = { label: LocalizedText; value?: LocalizedText; hint?: LocalizedText; dateOfBirth?: string };
 export type Project = {
   name: LocalizedText;
@@ -33,6 +34,7 @@ export const tabs: { id: TabId; label: LocalizedText; icon: IconName }[] = [
   { id: "phong-cach", label: { vi: "Phong cách", en: "Style" }, icon: "style" },
   { id: "suc-khoe", label: { vi: "Sức khỏe", en: "Health" }, icon: "heart" },
   { id: "lien-he", label: { vi: "Liên hệ", en: "Contact" }, icon: "chat" },
+  { id: "anh", label: { vi: "Ảnh", en: "Photos" }, icon: "camera" },
 ];
 
 export const profile = {
@@ -52,6 +54,7 @@ export const profile = {
     "phong-cach": { vi: "Gu của mình, từ cách ăn mặc đến cách chuyện trò.", en: "My tastes, from how I dress to how I communicate." },
     "suc-khoe": { vi: "Một góc chia sẻ nhỏ, trong giới hạn mình thấy thoải mái.", en: "A small space for what I feel comfortable sharing." },
     "lien-he": { vi: "Nếu có điều muốn kể, cứ nhắn cho mình nhé.", en: "If you have something to share, feel free to message me." },
+    "anh": { vi: "Những khoảnh khắc được gom lại theo từng nhóm.", en: "A collection of moments, grouped by category." },
   } satisfies Record<TabId, LocalizedText>,
   overview: [
     { label: { vi: "Biệt danh", en: "Nickname" }, value: { vi: "HishikoNíhi", en: "HishikoNíhi" } },

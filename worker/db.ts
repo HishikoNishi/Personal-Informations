@@ -52,9 +52,9 @@ export async function readProjects(db: D1Database): Promise<ProjectDocument[]> {
 }
 
 export async function readImages(db: D1Database): Promise<ImageMetadata[]> {
-  const rows = await db.prepare("SELECT id, mime, caption, position, visibility, created_at FROM images ORDER BY position, created_at, id").all<Record<string, unknown>>();
+  const rows = await db.prepare("SELECT id, mime, category, caption, position, visibility, created_at FROM images ORDER BY position, created_at, id").all<Record<string, unknown>>();
   return (rows.results ?? []).map((row) => ({
-    id: String(row.id), mime: row.mime as ImageMetadata["mime"], caption: parse(row.caption as string),
+    id: String(row.id), mime: row.mime as ImageMetadata["mime"], category: String(row.category), caption: parse(row.caption as string),
     position: Number(row.position), visibility: row.visibility as ImageMetadata["visibility"], created_at: String(row.created_at),
   }));
 }

@@ -112,9 +112,10 @@ export function validateSectionSet(value: unknown): value is Record<SectionKey, 
     SECTION_KEYS.every((key) => validateSectionDocument(key, value[key]));
 }
 
-export function validateImageMetadata(value: unknown): value is { id: string; mime: string; caption: EditableField; position: number; visibility: Visibility; created_at?: string } {
+export function validateImageMetadata(value: unknown): value is { id: string; mime: string; category: string; caption: EditableField; position: number; visibility: Visibility; created_at?: string } {
   return isRecord(value) && typeof value.id === "string" && idPattern.test(value.id) &&
     ["image/jpeg", "image/png", "image/webp"].includes(String(value.mime)) &&
+    typeof value.category === "string" && value.category.trim().length > 0 && value.category.length <= 60 && !/[\u0000-\u001f\u007f]/.test(value.category) &&
     isRecord(value.caption) && isVisibility(value.caption.visibility) && localized(value.caption.value, 300) &&
     Number.isInteger(value.position) && (value.position as number) >= 0 && isVisibility(value.visibility) &&
     (!own(value, "created_at") || (typeof value.created_at === "string" && value.created_at.length <= 64));
@@ -127,9 +128,10 @@ export function imageMagicMatches(mime: string, bytes: Uint8Array): boolean {
   return false;
 }
 
-export function validateImageInput(value: unknown): value is { id?: string; mime: string; bytes: number[]; caption: EditableField; position: number; visibility: Visibility } {
+export function validateImageInput(value: unknown): value is { id?: string; mime: string; category: string; bytes: number[]; caption: EditableField; position: number; visibility: Visibility } {
   return isRecord(value) && (value.id === undefined || (typeof value.id === "string" && idPattern.test(value.id))) &&
     ["image/jpeg", "image/png", "image/webp"].includes(String(value.mime)) && Array.isArray(value.bytes) &&
+    typeof value.category === "string" && value.category.trim().length > 0 && value.category.length <= 60 && !/[\u0000-\u001f\u007f]/.test(value.category) &&
     value.bytes.length > 0 && value.bytes.length <= 600 * 1024 && value.bytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255) &&
     isRecord(value.caption) && isVisibility(value.caption.visibility) && localized(value.caption.value, 300) &&
     Number.isInteger(value.position) && (value.position as number) >= 0 && isVisibility(value.visibility) &&

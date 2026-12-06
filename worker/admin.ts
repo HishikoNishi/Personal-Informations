@@ -47,7 +47,7 @@ async function saveFullContent(env: Env, value: unknown): Promise<Response> {
   } else {
     statements.push(env.DB.prepare("DELETE FROM images"));
   }
-  for (const image of value.images) statements.push(env.DB.prepare("UPDATE images SET caption = ?, position = ?, visibility = ? WHERE id = ?").bind(JSON.stringify(image.caption), image.position, image.visibility, image.id));
+  for (const image of value.images) statements.push(env.DB.prepare("UPDATE images SET category = ?, caption = ?, position = ?, visibility = ? WHERE id = ?").bind(image.category, JSON.stringify(image.caption), image.position, image.visibility, image.id));
   await env.DB.batch(statements);
   return json({ saved: true });
 }
@@ -55,11 +55,11 @@ async function saveFullContent(env: Env, value: unknown): Promise<Response> {
 async function exportBackup(env: Env): Promise<Response> {
   const [sections, projects, imageRows] = await Promise.all([
     readSections(env.DB), readProjects(env.DB),
-    env.DB.prepare("SELECT id, mime, bytes, caption, position, visibility, created_at FROM images ORDER BY position, created_at, id").all<Record<string, unknown>>(),
+    env.DB.prepare("SELECT id, mime, category, bytes, caption, position, visibility, created_at FROM images ORDER BY position, created_at, id").all<Record<string, unknown>>(),
   ]);
   const images = (imageRows.results ?? []).map((row) => ({
     id: String(row.id), mime: String(row.mime), bytes: jsonBytes(new Uint8Array(row.bytes as ArrayBuffer)),
-    caption: JSON.parse(String(row.caption)), position: Number(row.position), visibility: String(row.visibility), created_at: String(row.created_at),
+    category: String(row.category), caption: JSON.parse(String(row.caption)), position: Number(row.position), visibility: String(row.visibility), created_at: String(row.created_at),
   }));
   return json({ version: 1, sections, projects, images });
 }
@@ -72,24 +72,25 @@ async function importBackup(env: Env, request: Request): Promise<Response> {
     return json({ error: "Cấu trúc tệp sao lưu không hợp lệ." }, 400);
   }
 
-  const imageRows: { id: string; mime: string; bytes: Uint8Array; caption: unknown; position: number; visibility: string; created_at: string }[] = [];
+  const imageRows: { id: string; mime: string; category: string; bytes: Uint8Array; caption: unknown; position: number; visibility: string; created_at: string }[] = [];
   for (const item of value.images) {
     if (!isRecord(item)) return json({ error: "Thông tin ảnh trong bản sao lưu không hợp lệ." }, 400);
+    const normalizedItem = { ...item, category: typeof item.category === "string" ? item.category : "Chưa phân loại" };
     const encodedBytes = item.bytes;
-    if (typeof item.id !== "string" || typeof item.mime !== "string" || typeof encodedBytes !== "string" || encodedBytes.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 8 || !validateImageMetadata(item)) {
+    if (typeof item.id !== "string" || typeof item.mime !== "string" || typeof encodedBytes !== "string" || encodedBytes.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 8 || !validateImageMetadata(normalizedItem)) {
       return json({ error: "Thông tin ảnh trong bản sao lưu không hợp lệ." }, 400);
     }
     let bytes: Uint8Array;
     try { bytes = Uint8Array.from(atob(encodedBytes), (character) => character.charCodeAt(0)); }
     catch { return json({ error: "Dữ liệu ảnh trong bản sao lưu không hợp lệ." }, 400); }
-    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES || !imageMagicMatches(item.mime, bytes)) return json({ error: "Ảnh phải là JPEG, PNG hoặc WebP hợp lệ dưới 600 KB." }, 400);
-    imageRows.push({ id: item.id, mime: item.mime, bytes, caption: item.caption, position: item.position, visibility: item.visibility, created_at: typeof item.created_at === "string" ? item.created_at : new Date().toISOString() });
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES || !imageMagicMatches(normalizedItem.mime, bytes)) return json({ error: "Ảnh phải là JPEG, PNG hoặc WebP hợp lệ dưới 600 KB." }, 400);
+    imageRows.push({ id: normalizedItem.id as string, mime: normalizedItem.mime as string, category: normalizedItem.category as string, bytes, caption: normalizedItem.caption, position: normalizedItem.position as number, visibility: normalizedItem.visibility as string, created_at: typeof normalizedItem.created_at === "string" ? normalizedItem.created_at : new Date().toISOString() });
   }
 
   const statements = [env.DB.prepare("DELETE FROM images"), env.DB.prepare("DELETE FROM projects"), env.DB.prepare("DELETE FROM site_sections")];
   for (const section of SECTION_KEYS) statements.push(env.DB.prepare("INSERT INTO site_sections (section, document) VALUES (?, ?)").bind(section, JSON.stringify(value.sections[section])));
   for (const statement of projectStatements(value.projects)) statements.push(env.DB.prepare(statement.statement).bind(...statement.bindings));
-  for (const image of imageRows) statements.push(env.DB.prepare("INSERT INTO images (id, mime, bytes, caption, position, visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(image.id, image.mime, image.bytes, JSON.stringify(image.caption), image.position, image.visibility, image.created_at));
+  for (const image of imageRows) statements.push(env.DB.prepare("INSERT INTO images (id, mime, category, bytes, caption, position, visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(image.id, image.mime, image.category, image.bytes, JSON.stringify(image.caption), image.position, image.visibility, image.created_at));
   await env.DB.batch(statements);
   return json({ imported: true });
 }
@@ -102,23 +103,25 @@ async function createImage(env: Env, request: Request): Promise<Response> {
   catch { return json({ error: "Dữ liệu ảnh không hợp lệ." }, 400); }
   const file = form.get("file");
   if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size === 0 || file.size > MAX_IMAGE_BYTES) return json({ error: "Chỉ nhận JPEG, PNG hoặc WebP dưới 600 KB." }, 400);
+  const category = form.get("category");
+  if (typeof category !== "string" || !category.trim() || category.trim().length > 60 || /[\u0000-\u001f\u007f]/.test(category)) return json({ error: "Phân loại ảnh không hợp lệ." }, 400);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!imageMagicMatches(file.type, bytes)) return json({ error: "Định dạng ảnh không khớp với dữ liệu tệp." }, 400);
   const replaceId = form.get("replaceId");
   if (replaceId !== null) {
     if (typeof replaceId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(replaceId)) return json({ error: "Ảnh cần thay không hợp lệ." }, 400);
-    const existing = await env.DB.prepare("SELECT id, caption, position, visibility, created_at FROM images WHERE id = ?").bind(replaceId).first<{ id: string; caption: string; position: number; visibility: string; created_at: string }>();
+    const existing = await env.DB.prepare("SELECT id, caption, category, position, visibility, created_at FROM images WHERE id = ?").bind(replaceId).first<{ id: string; caption: string; category: string; position: number; visibility: string; created_at: string }>();
     if (!existing) return json({ error: "Không tìm thấy ảnh cần thay." }, 404);
-    await env.DB.prepare("UPDATE images SET mime = ?, bytes = ? WHERE id = ?").bind(file.type, bytes, replaceId).run();
-    return json({ id: existing.id, mime: file.type, caption: JSON.parse(existing.caption), position: existing.position, visibility: existing.visibility, created_at: existing.created_at });
+    await env.DB.prepare("UPDATE images SET mime = ?, bytes = ?, category = ? WHERE id = ?").bind(file.type, bytes, category.trim(), replaceId).run();
+    return json({ id: existing.id, mime: file.type, category: category.trim(), caption: JSON.parse(existing.caption), position: existing.position, visibility: existing.visibility, created_at: existing.created_at });
   }
   const total = await env.DB.prepare("SELECT COUNT(*) AS count FROM images").first<{ count: number }>();
   if ((total?.count ?? 0) >= MAX_IMAGES) return json({ error: "Đã đạt giới hạn 24 ảnh." }, 400);
   let caption: unknown;
   try { caption = JSON.parse(String(form.get("caption") ?? "")); } catch { return json({ error: "Chú thích ảnh không hợp lệ." }, 400); }
-  const metadata = { id: crypto.randomUUID(), mime: file.type, caption, position: Number(form.get("position") ?? total?.count ?? 0), visibility: "private" as const };
+  const metadata = { id: crypto.randomUUID(), mime: file.type, category: category.trim(), caption, position: Number(form.get("position") ?? total?.count ?? 0), visibility: "private" as const };
   if (!validateImageMetadata(metadata)) return json({ error: "Thông tin ảnh không hợp lệ." }, 400);
-  await env.DB.prepare("INSERT INTO images (id, mime, bytes, caption, position, visibility) VALUES (?, ?, ?, ?, ?, 'private')").bind(metadata.id, metadata.mime, bytes, JSON.stringify(metadata.caption), metadata.position).run();
+  await env.DB.prepare("INSERT INTO images (id, mime, category, bytes, caption, position, visibility) VALUES (?, ?, ?, ?, ?, ?, 'private')").bind(metadata.id, metadata.mime, metadata.category, bytes, JSON.stringify(metadata.caption), metadata.position).run();
   const created = await env.DB.prepare("SELECT created_at FROM images WHERE id = ?").bind(metadata.id).first<{ created_at: string }>();
   return json({ ...metadata, created_at: created?.created_at ?? new Date().toISOString() }, 201);
 }
@@ -206,7 +209,7 @@ export async function adminRoute(request: Request, env: Env, pathname: string): 
     try { value = await bodyJson(request, 10_000); } catch { return json({ error: "Thông tin ảnh không hợp lệ." }, 400); }
     const metadata = { ...(isRecord(value) ? value : {}), id: imageMatch[1] };
     if (!validateImageMetadata(metadata)) return json({ error: "Thông tin ảnh không hợp lệ." }, 400);
-    const result = await env.DB.prepare("UPDATE images SET caption = ?, position = ?, visibility = ? WHERE id = ?").bind(JSON.stringify(metadata.caption), metadata.position, metadata.visibility, metadata.id).run();
+    const result = await env.DB.prepare("UPDATE images SET category = ?, caption = ?, position = ?, visibility = ? WHERE id = ?").bind(metadata.category, JSON.stringify(metadata.caption), metadata.position, metadata.visibility, metadata.id).run();
     if (!result.meta.changes) return json({ error: "Không tìm thấy ảnh." }, 404);
     return json({ saved: true });
   }

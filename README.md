@@ -1,6 +1,6 @@
 # Hồ sơ cá nhân
 
-Trang hồ sơ cá nhân bằng tiếng Việt, có giao diện tiếng Anh, chín mục nội dung và chế độ sáng/tối. Người xem chỉ nhận dữ liệu công khai; chủ sở hữu đăng nhập để chỉnh sửa nội dung lưu trong Cloudflare D1.
+Trang hồ sơ cá nhân bằng tiếng Việt, có giao diện tiếng Anh, chín mục hồ sơ, tab Ảnh có thể phân loại và chế độ sáng/tối. Người xem chỉ nhận dữ liệu công khai; chủ sở hữu đăng nhập để chỉnh sửa nội dung lưu trong Cloudflare D1.
 
 ## Phát triển cục bộ
 

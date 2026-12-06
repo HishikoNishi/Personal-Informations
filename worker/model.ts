@@ -23,6 +23,7 @@ export type ProjectDocument = {
 export type ImageMetadata = {
   id: string;
   mime: "image/jpeg" | "image/png" | "image/webp";
+  category: string;
   caption: EditableField;
   position: number;
   visibility: Visibility;

@@ -16,6 +16,8 @@ const labels: Record<Language, Record<string, string>> = {
   en: { edit: "Edit content", add: "Add item", remove: "Delete", up: "Move up", down: "Move down", private: "Private", public: "Public", saveHint: "Changes appear after you save.", addGroup: "Add group", addChip: "Add skill", project: "Projects", addProject: "Add project", gallery: "Interest photos", imageCounts: "Public: {public} · Private: {private} (both count toward the limit)", clearPrivateImages: "Delete {count} private photos", confirmClearPrivate: "Delete {count} private photos from the gallery? Click Save changes to confirm deletion from the database.", upload: "Upload photo", uploadHint: "Originals can be larger; compressed to 600 KB max · JPEG, PNG, or WebP", dropImages: "Drop images here or choose multiple files", uploading: "Uploading photos…", galleryPrivateHint: "Newly uploaded photos will be Public after saving. You can make any photo private with its button.", imageLimitReached: "You already have 24 photos. Delete unused photos below and save to free a slot before uploading more.", imageBatchLimit: "Only {count} photo slots are available. Select fewer photos and try again.", addContact: "Add contact", avatar: "Profile photo", removePhoto: "Remove photo", hero: "Header details", profile: "Profile", tabDescription: "This section's description", tags: "Tags, separated by commas", repo: "GitHub URL", live: "Project URL", icon: "Icon", style: "Theme", category: "Card subtitle", projectType: "Project type", projectTypeHint: "Enter a new type to add a filter; use the same name for projects in the same group.", addValue: "Add value", removeValue: "Remove value", birthDate: "Date of birth", type: "Contact type", url: "Optional URL", label: "Label", value: "Value", hint: "Hint", group: "Group", mark: "Mark", monogram: "Monogram", nickname: "Nickname", fullName: "Full name", location: "Location", intro: "Introduction", name: "Name", description: "Description" },
 };
 const v = (language: Language, key: string) => labels[language][key] ?? key;
+const imageLabels = { vi: { category: "Phân loại ảnh", newCategory: "+ Tạo phân loại mới…", newCategoryName: "Tên phân loại mới", avatar: "Ảnh đại diện", invalid: "Nhập tên phân loại ảnh trước khi tải lên." }, en: { category: "Photo category", newCategory: "+ Create a category…", newCategoryName: "New category name", avatar: "Profile photo", invalid: "Enter an image category before uploading." } } satisfies Record<Language, Record<string, string>>;
+const defaultImageCategories = ["Đi chơi", "Game", "Chưa phân loại", "Ảnh đại diện"];
 const newId = () => crypto.randomUUID();
 const iconOptions: readonly IconName[] = ["overview", "code", "projects", "person", "leaf", "style", "heart", "sun", "moon", "pin", "arrow", "spark", "check", "camera", "copy", "mail", "chat", "github", "eye", "eye-off", "close", "edit", "external", "music"];
 const localized = () => ({ vi: "", en: "" });
@@ -41,6 +43,16 @@ function VisibilityButton({ field, language, onChange }: { field: EditableField;
 }
 function TextInput({ label, value, onChange, multiline = false }: { label: string; value: string; onChange: (value: string) => void; multiline?: boolean }) {
   return <label className="editor-field"><span>{label}</span>{multiline ? <textarea className="text-input" value={value} rows={3} onChange={(event) => onChange(event.target.value)} /> : <input className="text-input" value={value} onChange={(event) => onChange(event.target.value)} />}</label>;
+}
+function ImageCategoryPicker({ language, images, value, onChange, newCategory, onNewCategoryChange }: { language: Language; images: AdminContent["images"]; value: string; onChange: (value: string) => void; newCategory: string; onNewCategoryChange: (value: string) => void }) {
+  const categories = [...new Set([...defaultImageCategories, ...images.map((image) => image.category)])];
+  return <>
+    <label className="editor-field"><span>{imageLabels[language].category}</span><select className="text-input" value={value} onChange={(event) => onChange(event.target.value)}>
+      {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+      <option value="__new_category__">{imageLabels[language].newCategory}</option>
+    </select></label>
+    {value === "__new_category__" && <TextInput label={imageLabels[language].newCategoryName} value={newCategory} onChange={onNewCategoryChange} />}
+  </>;
 }
 function PlainEditor({ label, field, language, onChange }: { label: string; field?: EditableField; language: Language; onChange: (field: EditableField) => void }) {
   const current = field ?? editable();
@@ -121,7 +133,7 @@ function SkillsEditor({ language, data, setData }: { language: Language; data: A
   </div>;
 }
 
-export function ProfileEditor({ activeTab, language, data, setData, onUpload, onImageError }: { activeTab: string; language: Language; data: AdminContent; setData: Dispatch<SetStateAction<AdminContent>>; onUpload: (files: File[], caption?: { vi: string; en: string }, replaceId?: string) => Promise<void>; onImageError: (url: string) => void }) {
+export function ProfileEditor({ activeTab, language, data, setData, onUpload, onImageError }: { activeTab: string; language: Language; data: AdminContent; setData: Dispatch<SetStateAction<AdminContent>>; onUpload: (files: File[], category: string, replaceId?: string) => Promise<void>; onImageError: (url: string) => void }) {
   const words = labels[language];
   const hero = data.sections.hero.fields ?? {};
   const photo = String(hero.photo?.value ?? "");
@@ -131,6 +143,8 @@ export function ProfileEditor({ activeTab, language, data, setData, onUpload, on
   const [draggingImages, setDraggingImages] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("Đi chơi");
+  const [newCategory, setNewCategory] = useState("");
   const publicImageCount = data.images.filter((image) => image.visibility === "public").length;
   const privateImageCount = data.images.length - publicImageCount;
   const imageCounts = v(language, "imageCounts").replace("{public}", String(publicImageCount)).replace("{private}", String(privateImageCount));
@@ -140,24 +154,26 @@ export function ProfileEditor({ activeTab, language, data, setData, onUpload, on
     if (section === "contacts") Object.assign(fields, { type: editable(""), url: editable(""), icon: editable("chat"), mark: editable("") });
     return { ...previous, sections: { ...previous.sections, [section]: { ...doc, items: [...(doc.items ?? []), { id: newId(), visibility: section === "health" ? "private" : "public", fields } as EditableItem] } } };
   });
-  const uploadFiles = async (files: File[], replaceId?: string) => {
+  const uploadFiles = async (files: File[], category: string, replaceId?: string) => {
     const images = files.filter((file) => file.type.startsWith("image/"));
     if (!images.length) return;
+    if (!category.trim()) { setUploadError(imageLabels[language].invalid); return; }
     const replacesExisting = Boolean(replaceId && data.images.some((image) => image.id === replaceId));
     const availableSlots = Math.max(0, MAX_IMAGES - data.images.length + Number(replacesExisting));
     if (availableSlots === 0) { setUploadError(v(language, "imageLimitReached")); return; }
     if (images.length > availableSlots) { setUploadError(v(language, "imageBatchLimit").replace("{count}", String(availableSlots))); return; }
     setUploadError("");
     setUploadingImages(true);
-    try { await onUpload(images, undefined, replaceId); }
+    try { await onUpload(images, category.trim(), replaceId); }
     finally { setUploadingImages(false); }
   };
-  const uploadAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => { const file = event.target.files?.[0]; const replaceId = photo.match(/^\/api\/images\/([A-Za-z0-9_-]{1,80})$/)?.[1]; if (file) await uploadFiles([file], replaceId); event.target.value = ""; };
-  const uploadGallery = async (event: React.ChangeEvent<HTMLInputElement>) => { await uploadFiles(Array.from(event.target.files ?? [])); event.target.value = ""; };
+  const uploadAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => { const file = event.target.files?.[0]; const replaceId = photo.match(/^\/api\/images\/([A-Za-z0-9_-]{1,80})$/)?.[1]; if (file) await uploadFiles([file], imageLabels[language].avatar, replaceId); event.target.value = ""; };
+  const uploadGallery = async (event: React.ChangeEvent<HTMLInputElement>) => { const category = selectedCategory === "__new_category__" ? newCategory : selectedCategory; await uploadFiles(Array.from(event.target.files ?? []), category); event.target.value = ""; };
   const dropGallery = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDraggingImages(false);
-    void uploadFiles(Array.from(event.dataTransfer.files));
+    const category = selectedCategory === "__new_category__" ? newCategory : selectedCategory;
+    void uploadFiles(Array.from(event.dataTransfer.files), category);
   };
   const clearPrivateImages = () => {
     if (!privateImageCount) return;
@@ -171,7 +187,7 @@ export function ProfileEditor({ activeTab, language, data, setData, onUpload, on
     {activeTab === "ky-nang" && <SkillsEditor language={language} data={data} setData={setData} />}
     {document && section !== "skills" && <div className="editor-section"><div className="editor-section-title"><h3>{words.edit}</h3><button className="secondary-button" onClick={addItem}>＋ {section === "contacts" ? words.addContact : words.add}</button></div>{(document.items ?? []).map((item, index, rows) => <BlankItem key={item.id} section={section} item={item} index={index} count={rows.length} language={language} data={data} setData={setData} />)}</div>}
     {activeTab === "du-an" && <ProjectEditors language={language} data={data} setData={setData} />}
-    {activeTab === "so-thich" && <div className="editor-section"><div className="editor-section-title"><div><h3>{words.gallery} ({data.images.length}/{MAX_IMAGES})</h3><small className="editor-image-hint">{imageCounts}</small></div>{privateImageCount > 0 && <button type="button" className="secondary-button danger-button" onClick={clearPrivateImages}>{words.clearPrivateImages.replace("{count}", String(privateImageCount))}</button>}</div><div className={`editor-image-dropzone${draggingImages ? " is-dragging" : ""}`} onDragEnter={(event) => { event.preventDefault(); setDraggingImages(true); }} onDragOver={(event) => { event.preventDefault(); setDraggingImages(true); }} onDragLeave={(event) => { event.preventDefault(); if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImages(false); }} onDrop={dropGallery} aria-busy={uploadingImages}><span>{uploadingImages ? words.uploading : words.dropImages}</span><label className="upload-option">＋ {words.upload}<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={uploadGallery} disabled={uploadingImages} /></label></div>{(uploadError || data.images.length >= MAX_IMAGES) && <small className="editor-image-error" role="alert">{uploadError || words.imageLimitReached}</small>}<small className="editor-image-hint">{words.galleryPrivateHint}</small>{data.images.map((image, index) => <article className="editor-item editor-image-item" key={image.id}><img src={`/api/admin/images/${encodeURIComponent(image.id)}`} alt="" onError={(event) => { event.currentTarget.style.visibility = "hidden"; onImageError(event.currentTarget.src); }} /><VisibilityButton field={{ value: "", visibility: image.visibility }} language={language} onChange={(field) => setData((previous) => ({ ...previous, images: previous.images.map((row) => row.id === image.id ? { ...row, visibility: field.visibility } : row) }))} /><div className="editor-item-toolbar"><button className="secondary-button" disabled={!index} onClick={() => setData((previous) => { const images = [...previous.images]; [images[index - 1], images[index]] = [images[index], images[index - 1]]; return { ...previous, images }; })}>↑</button><button className="secondary-button" disabled={index === data.images.length - 1} onClick={() => setData((previous) => { const images = [...previous.images]; [images[index + 1], images[index]] = [images[index], images[index + 1]]; return { ...previous, images }; })}>↓</button><button className="secondary-button danger-button" onClick={() => setData((previous) => ({ ...previous, images: previous.images.filter((row) => row.id !== image.id) }))}>{words.remove}</button></div></article>)}</div>}
+    {activeTab === "anh" && <div className="editor-section"><div className="editor-section-title"><div><h3>{words.gallery} ({data.images.length}/{MAX_IMAGES})</h3><small className="editor-image-hint">{imageCounts}</small></div><ImageCategoryPicker language={language} images={data.images} value={selectedCategory} onChange={setSelectedCategory} newCategory={newCategory} onNewCategoryChange={setNewCategory} />{privateImageCount > 0 && <button type="button" className="secondary-button danger-button" onClick={clearPrivateImages}>{words.clearPrivateImages.replace("{count}", String(privateImageCount))}</button>}</div><div className={`editor-image-dropzone${draggingImages ? " is-dragging" : ""}`} onDragEnter={(event) => { event.preventDefault(); setDraggingImages(true); }} onDragOver={(event) => { event.preventDefault(); setDraggingImages(true); }} onDragLeave={(event) => { event.preventDefault(); if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingImages(false); }} onDrop={dropGallery} aria-busy={uploadingImages}><span>{uploadingImages ? words.uploading : words.dropImages}</span><label className="upload-option">＋ {words.upload}<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={uploadGallery} disabled={uploadingImages} /></label></div>{(uploadError || data.images.length >= MAX_IMAGES) && <small className="editor-image-error" role="alert">{uploadError || words.imageLimitReached}</small>}<small className="editor-image-hint">{words.galleryPrivateHint}</small>{data.images.map((image, index) => <article className="editor-item editor-image-item" key={image.id}><img src={`/api/admin/images/${encodeURIComponent(image.id)}`} alt="" onError={(event) => { event.currentTarget.style.visibility = "hidden"; onImageError(event.currentTarget.src); }} /><label className="editor-field"><span>{imageLabels[language].category}</span><select className="text-input" value={image.category} onChange={(event) => setData((previous) => ({ ...previous, images: previous.images.map((row) => row.id === image.id ? { ...row, category: event.target.value } : row) }))}>{Array.from(new Set([...defaultImageCategories, ...data.images.map((row) => row.category)])).map((category) => <option key={category} value={category}>{category}</option>)}</select></label><VisibilityButton field={{ value: "", visibility: image.visibility }} language={language} onChange={(field) => setData((previous) => ({ ...previous, images: previous.images.map((row) => row.id === image.id ? { ...row, visibility: field.visibility } : row) }))} /><div className="editor-item-toolbar"><button className="secondary-button" disabled={!index} onClick={() => setData((previous) => { const images = [...previous.images]; [images[index - 1], images[index]] = [images[index], images[index - 1]]; return { ...previous, images }; })}>↑</button><button className="secondary-button" disabled={index === data.images.length - 1} onClick={() => setData((previous) => { const images = [...previous.images]; [images[index + 1], images[index]] = [images[index], images[index + 1]]; return { ...previous, images }; })}>↓</button><button className="secondary-button danger-button" onClick={() => setData((previous) => ({ ...previous, images: previous.images.filter((row) => row.id !== image.id) }))}>{words.remove}</button></div></article>)}</div>}
     {hero[descriptionName] && <div className="editor-section editor-current-description"><div className="editor-section-title"><h3>{words.tabDescription}</h3></div><LocalizedEditor label={words.tabDescription} field={hero[descriptionName]} language={language} multiline onChange={(field) => setData((previous) => setSectionField(previous, "hero", "", descriptionName, field))} /></div>}
   </aside>;
 }

@@ -1,6 +1,6 @@
 # Personal profile
 
-React 19 + Vite + Tailwind CSS v4 personal profile page in Vietnamese. This is a friendly page for friends and new acquaintances, not a recruiting or business site. Preserve its existing visual identity, layout, copy and nine tabs unless a task specifically asks for a change.
+React 19 + Vite + Tailwind CSS v4 personal profile page in Vietnamese. This is a friendly page for friends and new acquaintances, not a recruiting or business site. Preserve its existing visual identity, layout, copy and nine profile sections; the photo gallery has its own categorized tab.
 
 ## Project structure
 
@@ -34,7 +34,7 @@ React 19 + Vite + Tailwind CSS v4 personal profile page in Vietnamese. This is a
 
 - Keep all visible text in Vietnamese with correct diacritics in the default language.
 - Never invent personal facts, habits, health details, contacts, links or other owner content. Unknown values stay empty and display `Chưa điền` unless empty cells are hidden.
-- Keep the nine sections: Tổng quan, Kỹ năng, Dự án, Sở thích, Tính cách, Lối sống, Phong cách, Sức khỏe and Liên hệ.
+- Keep the nine profile sections: Tổng quan, Kỹ năng, Dự án, Sở thích, Tính cách, Lối sống, Phong cách, Sức khỏe and Liên hệ. Keep the categorized photo gallery in its separate tab.
 - Preserve light and dark theme tokens, Be Vietnam Pro, Bricolage Grotesque and JetBrains Mono fonts.
 - Preserve accessible tab roles and arrow-key navigation, visible focus rings, dialog behavior where dialogs exist, and `prefers-reduced-motion` support.
 - Avoid new runtime dependencies unless required; ask before adding one.
@@ -49,6 +49,6 @@ React 19 + Vite + Tailwind CSS v4 personal profile page in Vietnamese. This is a
 - Public API responses must be filtered on the server; never rely on the frontend to hide private fields.
 - Validate all owner writes on the Worker. Keep uploaded images in D1, limit them to JPEG/PNG/WebP, and verify image signatures.
 - Use only local Wrangler/D1 during development. Do not run commands against the user's Cloudflare account.
-- Keep owner UI text bilingual and preserve all nine tabs. Visitors must not see editing controls.
+- Keep owner UI text bilingual and preserve the nine profile sections plus the separate photo gallery tab. Visitors must not see editing controls.
 
 Tailwind CSS v4 is configured through `@tailwindcss/vite`; global element styles belong inside `@layer base` so utility classes remain effective.
