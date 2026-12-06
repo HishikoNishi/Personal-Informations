@@ -687,6 +687,7 @@ h3 {
   line-height: 1.85;
   font-weight: 400;
 }
+.birth-date-inline { margin-left: 8px; color: var(--muted); font-size: 12px; }
 .cell-hint {
   font-size: 11px;
   color: var(--body);

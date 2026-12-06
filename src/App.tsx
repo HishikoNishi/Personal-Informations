@@ -122,29 +122,20 @@ function ContactRow({ contact }: { contact: ViewProfile["contacts"][number] }) {
 function CellGrid({ cells, numbered = true, health = false }: { cells: readonly ProfileCell[]; numbered?: boolean; health?: boolean }) {
   const language = useContext(LanguageContext);
   const hideEmpty = useContext(HideEmptyContext);
-  if (hideEmpty && cells.every((cell) => !text(cell.value, language))) return <EmptyState />;
+  if (hideEmpty && cells.every((cell) => {
+    const isAgeCell = cell.label.vi === "Tuổi" || cell.label.en === "Age";
+    return isAgeCell ? !cell.dateOfBirth : !text(cell.value, language);
+  })) return <EmptyState />;
   return <div className={`info-grid${health ? " health-grid" : ""}`}>
-    {cells.map((cell, i) => <InfoCell key={text(cell.label, language)} label={text(cell.label, language)} number={numbered ? `0${i + 1}` : undefined}>
-      {cell.value && text(cell.value, language)}
-    </InfoCell>)}
+    {cells.map((cell, i) => {
+      const isAgeCell = cell.label.vi === "Tuổi" || cell.label.en === "Age";
+      const age = isAgeCell && cell.dateOfBirth ? ageFromBirthDate(cell.dateOfBirth) : null;
+      const birthDate = isAgeCell && cell.dateOfBirth ? formatBirthDate(cell.dateOfBirth, language) : "";
+      return <InfoCell key={text(cell.label, language)} label={text(cell.label, language)} number={numbered ? `0${i + 1}` : undefined}>
+        {isAgeCell ? age !== null ? <>{language === "vi" ? `${age} tuổi` : `${age} years old`}{birthDate && <span className="birth-date-inline">· {language === "vi" ? "Ngày sinh" : "Date of birth"}: {birthDate}</span>}</> : null : cell.value && text(cell.value, language)}
+      </InfoCell>;
+    })}
   </div>;
-}
-
-function overviewWithBirthDate(cells: readonly ProfileCell[], language: Language): ProfileCell[] {
-  const ageIndex = cells.findIndex((cell) => cell.label.vi === "Tuổi" || cell.label.en === "Age");
-  if (ageIndex < 0) return [...cells];
-
-  const ageCell = cells[ageIndex];
-  const birthDate = ageCell.dateOfBirth ?? "";
-  const years = ageFromBirthDate(birthDate);
-  const formattedDate = formatBirthDate(birthDate, language);
-  const result = [...cells];
-  result[ageIndex] = { ...ageCell, value: years === null ? undefined : { vi: String(years), en: String(years) } };
-  result.splice(ageIndex + 1, 0, {
-    label: { vi: "Ngày sinh", en: "Date of birth" },
-    ...(formattedDate ? { value: { vi: formattedDate, en: formattedDate } } : {}),
-  });
-  return result;
 }
 
 function ProjectCard({ project, index }: { project: ViewProfile["projects"][number]; index: number }) {
@@ -182,7 +173,7 @@ function TabContent({ active, onNavigate }: { active: TabId; onNavigate: (index:
   const language = useContext(LanguageContext);
   const viewProfile = useContext(ProfileContext);
   const hideEmpty = useContext(HideEmptyContext);
-  if (active === "tong-quan") return <><CellGrid cells={overviewWithBirthDate(viewProfile.overview, language)} /><OverviewDetails onNavigate={onNavigate} /></>;
+  if (active === "tong-quan") return <><CellGrid cells={viewProfile.overview} /><OverviewDetails onNavigate={onNavigate} /></>;
   if (active === "ky-nang") return <div className="info-grid skills-grid">{viewProfile.skills.map((group, i) => <InfoCell key={text(group.label, language)} label={text(group.label, language)} number={`0${i + 1}`} wide={i === viewProfile.skills.length - 1}><div className="chips">{group.items.map((item) => <Chip key={text(item, language)} variant={i === 0 ? "accent" : "default"}>{text(item, language)}</Chip>)}</div></InfoCell>)}</div>;
   if (active === "du-an") return <ProjectBrowser />;
   if (active === "so-thich") {
