@@ -1591,6 +1591,10 @@ h3 {
 .gallery-photo .gallery-image-failure { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .image-lightbox { width: min(94vw, 1200px); max-width: 94vw; max-height: 94vh; padding: 14px; overflow: hidden; }
 .image-lightbox-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.image-lightbox-stage { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center; gap: 8px; }
+.image-lightbox-nav { justify-self: center; }
+.image-lightbox-nav.previous { transform: rotate(180deg); }
+.image-lightbox-nav:disabled { opacity: .35; cursor: not-allowed; }
 .image-lightbox-photo { display: block; width: 100%; max-height: calc(94vh - 72px); object-fit: contain; border-radius: 8px; }
 dialog.modal[open] { display: block; }
 dialog.modal { color: var(--text); }

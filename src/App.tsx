@@ -200,6 +200,7 @@ function ImageGallery() {
   const categoryOptions = [{ value: "", label: t(language, "allImageCategories") }, ...categories.map((category) => ({ value: category, label: imageCategoryLabel(category, language) }))];
   const selectedCategoryIndex = Math.max(0, categoryOptions.findIndex((option) => option.value === activeCategory));
   const filteredImages = viewProfile.images.filter((image) => !activeCategory || image.category === activeCategory);
+  const lightboxIndex = lightboxImage ? filteredImages.findIndex((image) => image.id === lightboxImage.id) : -1;
   const pageCount = Math.ceil(filteredImages.length / imagesPerPage);
   const currentPage = Math.min(page, Math.max(0, pageCount - 1));
   const images = filteredImages.slice(currentPage * imagesPerPage, (currentPage + 1) * imagesPerPage);
@@ -240,7 +241,10 @@ function ImageGallery() {
     {pageCount > 1 && <nav className="gallery-pagination" aria-label={t(language, "galleryPagination")}><button className="project-filter" onClick={() => setPage(Math.max(0, currentPage - 1))} disabled={currentPage === 0}>{t(language, "previousGalleryPage")}</button><span aria-live="polite">{language === "vi" ? `Trang ${currentPage + 1}/${pageCount}` : `Page ${currentPage + 1}/${pageCount}`}</span><button className="project-filter" onClick={() => setPage(Math.min(pageCount - 1, currentPage + 1))} disabled={currentPage >= pageCount - 1}>{t(language, "nextGalleryPage")}</button></nav>}
     <dialog ref={lightbox} className="modal image-lightbox" aria-label={t(language, "galleryViewer")} onClose={() => setLightboxImage(null)} onClick={(event) => { if (event.target === event.currentTarget) lightbox.current?.close(); }}>
       <div className="image-lightbox-toolbar"><span>{lightboxImage ? imageCategoryLabel(lightboxImage.category, language) : ""}</span><button type="button" className="icon-button" aria-label={t(language, "closeGalleryViewer")} onClick={() => lightbox.current?.close()}><Icon name="close" size={18} /></button></div>
-      {lightboxImage && <img className="image-lightbox-photo" src={lightboxImage.url} alt={text(lightboxImage.caption, language) || (language === "vi" ? "Ảnh trong thư viện" : "Gallery photo")} />}
+      {lightboxImage && <div className="image-lightbox-stage" onKeyDown={(event) => {
+        if (event.key === "ArrowLeft" && lightboxIndex > 0) { event.preventDefault(); setLightboxImage(filteredImages[lightboxIndex - 1]); }
+        if (event.key === "ArrowRight" && lightboxIndex >= 0 && lightboxIndex < filteredImages.length - 1) { event.preventDefault(); setLightboxImage(filteredImages[lightboxIndex + 1]); }
+      }}><button type="button" className="icon-button image-lightbox-nav previous" aria-label={t(language, "previousGalleryImage")} disabled={lightboxIndex <= 0} onClick={() => setLightboxImage(filteredImages[lightboxIndex - 1])}><Icon name="arrow" size={20} /></button><img className="image-lightbox-photo" src={lightboxImage.url} alt={text(lightboxImage.caption, language) || (language === "vi" ? "Ảnh trong thư viện" : "Gallery photo")} /><button type="button" className="icon-button image-lightbox-nav next" aria-label={t(language, "nextGalleryImage")} disabled={lightboxIndex < 0 || lightboxIndex >= filteredImages.length - 1} onClick={() => setLightboxImage(filteredImages[lightboxIndex + 1])}><Icon name="arrow" size={20} /></button></div>}
     </dialog>
   </div>;
 }
