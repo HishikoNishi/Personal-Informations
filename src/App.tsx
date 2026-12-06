@@ -80,15 +80,15 @@ function PhotoFrame() {
   </div></div>;
 }
 
-function GalleryPhoto({ image }: { image: ViewProfile["images"][number] }) {
+function GalleryPhoto({ image, onOpen }: { image: ViewProfile["images"][number]; onOpen: () => void }) {
   const language = useContext(LanguageContext);
   const reportImageFailure = useContext(ImageErrorContext);
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [image.url]);
   const caption = text(image.caption, language);
-  return <figure className="gallery-photo" key={image.id}>
-    {failed ? <div className="gallery-image-failure"><Icon name="camera" size={22} /><span>{language === "vi" ? "Không tải được ảnh" : "Image could not be loaded"}</span></div> : <img src={image.url} alt={caption || (language === "vi" ? "Ảnh trong thư viện" : "Gallery photo")} onError={() => { setFailed(true); reportImageFailure(image.url); }} />}
-  </figure>;
+  return <button type="button" className="gallery-photo" onClick={onOpen} disabled={failed} aria-label={language === "vi" ? "Mở ảnh để xem lớn" : "Open photo to view larger"}>
+    {failed ? <span className="gallery-image-failure"><Icon name="camera" size={22} /><span>{language === "vi" ? "Không tải được ảnh" : "Image could not be loaded"}</span></span> : <img src={image.url} alt={caption || (language === "vi" ? "Ảnh trong thư viện" : "Gallery photo")} onError={() => { setFailed(true); reportImageFailure(image.url); }} />}
+  </button>;
 }
 
 function isUrl(value: string) {
@@ -187,8 +187,10 @@ function ImageGallery() {
   const [selectedCategory, setSelectedCategory] = useState("");
   const [page, setPage] = useState(0);
   const [imagesPerPage, setImagesPerPage] = useState(12);
+  const [lightboxImage, setLightboxImage] = useState<ViewProfile["images"][number] | null>(null);
   const categoryTabList = useRef<HTMLDivElement>(null);
   const photoGrid = useRef<HTMLDivElement>(null);
+  const lightbox = useRef<HTMLDialogElement>(null);
   const categories = [...new Set(viewProfile.images.map((image) => image.category))]
     .sort((left, right) => {
       const order = (category: string) => category === "Đi chơi" ? 0 : category === "Game" ? 1 : category === "Chưa phân loại" ? 3 : 2;
@@ -214,6 +216,9 @@ function ImageGallery() {
     return () => observer.disconnect();
   }, []);
   useEffect(() => setPage(0), [activeCategory]);
+  useEffect(() => {
+    if (lightboxImage && lightbox.current && !lightbox.current.open) lightbox.current.showModal();
+  }, [lightboxImage]);
   if (!viewProfile.images.length) return <EmptyState />;
   function handleCategoryKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number;
@@ -231,8 +236,12 @@ function ImageGallery() {
     <div className="project-filters gallery-category-tabs" role="tablist" aria-label={t(language, "imageCategory")} ref={categoryTabList}>
       {categoryOptions.map((option, index) => <button key={option.value || "all"} id={`gallery-category-tab-${index}`} role="tab" aria-controls="gallery-category-panel" aria-selected={activeCategory === option.value} tabIndex={activeCategory === option.value ? 0 : -1} className={`project-filter${activeCategory === option.value ? " selected" : ""}`} onClick={() => setSelectedCategory(option.value)} onKeyDown={(event) => handleCategoryKey(event, index)}>{option.label}</button>)}
     </div>
-    <div className="photo-gallery" ref={photoGrid} role="tabpanel" id="gallery-category-panel" aria-labelledby={`gallery-category-tab-${selectedCategoryIndex}`} tabIndex={0}>{images.map((image) => <GalleryPhoto key={image.id} image={image} />)}</div>
+    <div className="photo-gallery" ref={photoGrid} role="tabpanel" id="gallery-category-panel" aria-labelledby={`gallery-category-tab-${selectedCategoryIndex}`} tabIndex={0}>{images.map((image) => <GalleryPhoto key={image.id} image={image} onOpen={() => setLightboxImage(image)} />)}</div>
     {pageCount > 1 && <nav className="gallery-pagination" aria-label={t(language, "galleryPagination")}><button className="project-filter" onClick={() => setPage(Math.max(0, currentPage - 1))} disabled={currentPage === 0}>{t(language, "previousGalleryPage")}</button><span aria-live="polite">{language === "vi" ? `Trang ${currentPage + 1}/${pageCount}` : `Page ${currentPage + 1}/${pageCount}`}</span><button className="project-filter" onClick={() => setPage(Math.min(pageCount - 1, currentPage + 1))} disabled={currentPage >= pageCount - 1}>{t(language, "nextGalleryPage")}</button></nav>}
+    <dialog ref={lightbox} className="modal image-lightbox" aria-label={t(language, "galleryViewer")} onClose={() => setLightboxImage(null)} onClick={(event) => { if (event.target === event.currentTarget) lightbox.current?.close(); }}>
+      <div className="image-lightbox-toolbar"><span>{lightboxImage ? imageCategoryLabel(lightboxImage.category, language) : ""}</span><button type="button" className="icon-button" aria-label={t(language, "closeGalleryViewer")} onClick={() => lightbox.current?.close()}><Icon name="close" size={18} /></button></div>
+      {lightboxImage && <img className="image-lightbox-photo" src={lightboxImage.url} alt={text(lightboxImage.caption, language) || (language === "vi" ? "Ảnh trong thư viện" : "Gallery photo")} />}
+    </dialog>
   </div>;
 }
 

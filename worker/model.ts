@@ -41,6 +41,6 @@ export const SECTION_KEYS: readonly SectionKey[] = ["hero", "overview", "skills"
 export const ICONS = ["overview", "code", "projects", "person", "leaf", "style", "heart", "sun", "moon", "pin", "arrow", "spark", "check", "camera", "copy", "mail", "chat", "github", "eye", "eye-off", "close", "edit", "external", "music"] as const;
 export const PROJECT_STYLES = ["sage", "music", "clinic", "neutral"] as const;
 export const MAX_PROJECTS = 20;
-export const MAX_IMAGES = 24;
+export const MAX_IMAGES = 100;
 export const MAX_IMAGE_BYTES = 600 * 1024;
 

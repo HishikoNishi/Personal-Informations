@@ -116,7 +116,7 @@ async function createImage(env: Env, request: Request): Promise<Response> {
     return json({ id: existing.id, mime: file.type, category: category.trim(), caption: JSON.parse(existing.caption), position: existing.position, visibility: existing.visibility, created_at: existing.created_at });
   }
   const total = await env.DB.prepare("SELECT COUNT(*) AS count FROM images").first<{ count: number }>();
-  if ((total?.count ?? 0) >= MAX_IMAGES) return json({ error: "Đã đạt giới hạn 24 ảnh." }, 400);
+  if ((total?.count ?? 0) >= MAX_IMAGES) return json({ error: `Đã đạt giới hạn ${MAX_IMAGES} ảnh.` }, 400);
   let caption: unknown;
   try { caption = JSON.parse(String(form.get("caption") ?? "")); } catch { return json({ error: "Chú thích ảnh không hợp lệ." }, 400); }
   const metadata = { id: crypto.randomUUID(), mime: file.type, category: category.trim(), caption, position: Number(form.get("position") ?? total?.count ?? 0), visibility: "private" as const };
