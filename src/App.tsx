@@ -185,7 +185,10 @@ function ImageGallery() {
   const language = useContext(LanguageContext);
   const viewProfile = useContext(ProfileContext);
   const [selectedCategory, setSelectedCategory] = useState("");
+  const [page, setPage] = useState(0);
+  const [imagesPerPage, setImagesPerPage] = useState(12);
   const categoryTabList = useRef<HTMLDivElement>(null);
+  const photoGrid = useRef<HTMLDivElement>(null);
   const categories = [...new Set(viewProfile.images.map((image) => image.category))]
     .sort((left, right) => {
       const order = (category: string) => category === "Đi chơi" ? 0 : category === "Game" ? 1 : category === "Chưa phân loại" ? 3 : 2;
@@ -194,7 +197,23 @@ function ImageGallery() {
   const activeCategory = categories.includes(selectedCategory) ? selectedCategory : "";
   const categoryOptions = [{ value: "", label: t(language, "allImageCategories") }, ...categories.map((category) => ({ value: category, label: imageCategoryLabel(category, language) }))];
   const selectedCategoryIndex = Math.max(0, categoryOptions.findIndex((option) => option.value === activeCategory));
-  const images = viewProfile.images.filter((image) => !activeCategory || image.category === activeCategory);
+  const filteredImages = viewProfile.images.filter((image) => !activeCategory || image.category === activeCategory);
+  const pageCount = Math.ceil(filteredImages.length / imagesPerPage);
+  const currentPage = Math.min(page, Math.max(0, pageCount - 1));
+  const images = filteredImages.slice(currentPage * imagesPerPage, (currentPage + 1) * imagesPerPage);
+  useEffect(() => {
+    const grid = photoGrid.current;
+    if (!grid) return;
+    const updatePageSize = () => {
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
+      if (columns) setImagesPerPage(columns * 3);
+    };
+    updatePageSize();
+    const observer = new ResizeObserver(updatePageSize);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => setPage(0), [activeCategory]);
   if (!viewProfile.images.length) return <EmptyState />;
   function handleCategoryKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number;
@@ -212,7 +231,8 @@ function ImageGallery() {
     <div className="project-filters gallery-category-tabs" role="tablist" aria-label={t(language, "imageCategory")} ref={categoryTabList}>
       {categoryOptions.map((option, index) => <button key={option.value || "all"} id={`gallery-category-tab-${index}`} role="tab" aria-controls="gallery-category-panel" aria-selected={activeCategory === option.value} tabIndex={activeCategory === option.value ? 0 : -1} className={`project-filter${activeCategory === option.value ? " selected" : ""}`} onClick={() => setSelectedCategory(option.value)} onKeyDown={(event) => handleCategoryKey(event, index)}>{option.label}</button>)}
     </div>
-    <div className="photo-gallery" role="tabpanel" id="gallery-category-panel" aria-labelledby={`gallery-category-tab-${selectedCategoryIndex}`} tabIndex={0}>{images.map((image) => <GalleryPhoto key={image.id} image={image} />)}</div>
+    <div className="photo-gallery" ref={photoGrid} role="tabpanel" id="gallery-category-panel" aria-labelledby={`gallery-category-tab-${selectedCategoryIndex}`} tabIndex={0}>{images.map((image) => <GalleryPhoto key={image.id} image={image} />)}</div>
+    {pageCount > 1 && <nav className="gallery-pagination" aria-label={t(language, "galleryPagination")}><button className="project-filter" onClick={() => setPage(Math.max(0, currentPage - 1))} disabled={currentPage === 0}>{t(language, "previousGalleryPage")}</button><span aria-live="polite">{language === "vi" ? `Trang ${currentPage + 1}/${pageCount}` : `Page ${currentPage + 1}/${pageCount}`}</span><button className="project-filter" onClick={() => setPage(Math.min(pageCount - 1, currentPage + 1))} disabled={currentPage >= pageCount - 1}>{t(language, "nextGalleryPage")}</button></nav>}
   </div>;
 }
 
