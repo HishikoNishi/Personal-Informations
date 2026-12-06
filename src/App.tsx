@@ -18,6 +18,8 @@ const LanguageContext = createContext<Language>("vi");
 const ProfileContext = createContext<ViewProfile>(bundledView());
 const ImageErrorContext = createContext<(url: string) => void>(() => undefined);
 const text = (value: LocalizedText | undefined, language: Language) => content(value, language);
+const visibleTabs = tabs.filter((tab) => tab.id !== "suc-khoe");
+const visibleTabIndex = (id: TabId) => visibleTabs.findIndex((tab) => tab.id === id);
 const fieldIcons: Record<string, IconName> = {
   "Biệt danh": "spark", Nickname: "spark", "Họ và tên": "person", "Full name": "person",
   Tuổi: "leaf", Age: "leaf", "Nơi ở": "pin", Location: "pin", "Học vấn": "code", Education: "code",
@@ -183,17 +185,34 @@ function ImageGallery() {
   const language = useContext(LanguageContext);
   const viewProfile = useContext(ProfileContext);
   const [selectedCategory, setSelectedCategory] = useState("");
+  const categoryTabList = useRef<HTMLDivElement>(null);
   const categories = [...new Set(viewProfile.images.map((image) => image.category))]
-    .sort((left, right) => left.localeCompare(right, language === "vi" ? "vi" : "en"));
-  const images = viewProfile.images.filter((image) => !selectedCategory || image.category === selectedCategory);
+    .sort((left, right) => {
+      const order = (category: string) => category === "Đi chơi" ? 0 : category === "Game" ? 1 : category === "Chưa phân loại" ? 3 : 2;
+      return order(left) - order(right) || left.localeCompare(right, language === "vi" ? "vi" : "en");
+    });
+  const activeCategory = categories.includes(selectedCategory) ? selectedCategory : "";
+  const categoryOptions = [{ value: "", label: t(language, "allImageCategories") }, ...categories.map((category) => ({ value: category, label: imageCategoryLabel(category, language) }))];
+  const selectedCategoryIndex = Math.max(0, categoryOptions.findIndex((option) => option.value === activeCategory));
+  const images = viewProfile.images.filter((image) => !activeCategory || image.category === activeCategory);
   if (!viewProfile.images.length) return <EmptyState />;
+  function handleCategoryKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    if (event.key === "ArrowRight") next = (index + 1) % categoryOptions.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + categoryOptions.length) % categoryOptions.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = categoryOptions.length - 1;
+    else return;
+    event.preventDefault();
+    setSelectedCategory(categoryOptions[next].value);
+    categoryTabList.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({ preventScroll: true });
+  }
   return <div className="image-gallery-browser">
     <div className="gallery-heading"><span className="cell-label">{t(language, "gallery")}</span><span>{t(language, "galleryCaption")}</span></div>
-    {categories.length > 1 && <div className="project-filters" role="group" aria-label={t(language, "imageCategory")}>
-      <button className={`project-filter${selectedCategory === "" ? " selected" : ""}`} aria-pressed={selectedCategory === ""} onClick={() => setSelectedCategory("")}>{t(language, "allImageCategories")}</button>
-      {categories.map((category) => <button key={category} className={`project-filter${selectedCategory === category ? " selected" : ""}`} aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(category)}>{imageCategoryLabel(category, language)}</button>)}
-    </div>}
-    <div className="photo-gallery">{images.map((image) => <GalleryPhoto key={image.id} image={image} />)}</div>
+    <div className="project-filters gallery-category-tabs" role="tablist" aria-label={t(language, "imageCategory")} ref={categoryTabList}>
+      {categoryOptions.map((option, index) => <button key={option.value || "all"} id={`gallery-category-tab-${index}`} role="tab" aria-controls="gallery-category-panel" aria-selected={activeCategory === option.value} tabIndex={activeCategory === option.value ? 0 : -1} className={`project-filter${activeCategory === option.value ? " selected" : ""}`} onClick={() => setSelectedCategory(option.value)} onKeyDown={(event) => handleCategoryKey(event, index)}>{option.label}</button>)}
+    </div>
+    <div className="photo-gallery" role="tabpanel" id="gallery-category-panel" aria-labelledby={`gallery-category-tab-${selectedCategoryIndex}`} tabIndex={0}>{images.map((image) => <GalleryPhoto key={image.id} image={image} />)}</div>
   </div>;
 }
 
@@ -223,7 +242,7 @@ function TabContent({ active, onNavigate }: { active: TabId; onNavigate: (index:
 
 function AppTab({ index, active, onSelect, onKeyDown }: { index: number; active: boolean; onSelect: () => void; onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void }) {
   const language = useContext(LanguageContext);
-  const tab = tabs[index];
+  const tab = visibleTabs[index];
   return <button role="tab" id={`tab-${index}`} aria-controls={`panel-${index}`} aria-selected={active} tabIndex={active ? 0 : -1} className={`tab${active ? " active" : ""}`} onClick={onSelect} onKeyDown={onKeyDown}><Icon name={tab.icon} size={16} /><span>{text(tab.label, language)}</span></button>;
 }
 
@@ -237,7 +256,7 @@ function OverviewDetails({ onNavigate }: { onNavigate: (index: number) => void }
       <h3>{t(language, "overviewDetailTitle")}</h3>
       <p>{t(language, "overviewDetailBody")}</p>
       <div className="interest-buttons">
-        {["music", "overview", "camera"].map((icon, index) => <button key={icon} onClick={() => onNavigate(3)}><Icon name={icon as IconName} size={14} /><span>{index === 0 ? t(language, "sideHobbies") : index === 1 ? t(language, "heroInterestHobbies") : t(language, "gallery")}</span><Icon name="arrow" size={12} /></button>)}
+        {["music", "overview", "camera"].map((icon, index) => <button key={icon} onClick={() => onNavigate(index === 2 ? visibleTabIndex("anh") : visibleTabIndex("so-thich"))}><Icon name={icon as IconName} size={14} /><span>{index === 0 ? t(language, "sideHobbies") : index === 1 ? t(language, "heroInterestHobbies") : t(language, "gallery")}</span><Icon name="arrow" size={12} /></button>)}
       </div>
     </article>
     <button className="current-chapter" onClick={() => onNavigate(5)}>
@@ -256,14 +275,14 @@ function DesktopSidebar({ side, active, onSelect }: { side: "left" | "right"; ac
   if (side === "left") return <aside className="desktop-sidebar sidebar-left" aria-label={t(language, "sideToc")}>
     <div className="sidebar-heading"><span />{t(language, "sideToc")}</div>
     <nav className="sidebar-index" aria-label={t(language, "tabList")}>
-      {tabs.map((tab, index) => <button key={tab.id} className={active === index ? "selected" : ""} aria-current={active === index ? "page" : undefined} onClick={() => onSelect(index)}><span className="sidebar-index-number">0{index + 1}</span><span>{text(tab.label, language)}</span>{active === index && <span className="sidebar-active-dot" />}</button>)}
+      {visibleTabs.map((tab, index) => <button key={tab.id} className={active === index ? "selected" : ""} aria-current={active === index ? "page" : undefined} onClick={() => onSelect(index)}><span className="sidebar-index-number">0{index + 1}</span><span>{text(tab.label, language)}</span>{active === index && <span className="sidebar-active-dot" />}</button>)}
     </nav>
-    <div className="sidebar-position"><span className="sidebar-position-track"><span style={{ height: `${((active + 1) / tabs.length) * 100}%` }} /></span><span>{t(language, "sideProgress")}<small>{text(tabs[active].label, language)}</small></span><span className="sidebar-position-number">0{active + 1}<small>{t(language, "sectionCount")}</small></span></div>
+    <div className="sidebar-position"><span className="sidebar-position-track"><span style={{ height: `${((active + 1) / visibleTabs.length) * 100}%` }} /></span><span>{t(language, "sideProgress")}<small>{text(visibleTabs[active].label, language)}</small></span><span className="sidebar-position-number">0{active + 1}<small>{t(language, "sectionCount")}</small></span></div>
     <p className="sidebar-margin-note">{t(language, "sideSkipNote")}</p>
   </aside>;
   return <aside className="desktop-sidebar sidebar-right" aria-label={t(language, "sidebarGreetingLabel")}>
-    <div className="sidebar-greeting"><span className="sidebar-star"><Icon name="spark" size={25} /></span><span className="sidebar-eyebrow">{t(language, "sidebarGreetingLabel")}</span><h2>{t(language, "sideTitle")}</h2><p>{t(language, "sideBody")}</p><span className="sidebar-signature">{text(viewProfile.nickname, language)}<span>.</span></span><button className="sidebar-contact" onClick={() => onSelect(8)}>{t(language, "sideContact")}<Icon name="arrow" size={14} /></button><span className="postcard-corner" aria-hidden="true" /></div>
-    <div className="sidebar-interests"><span className="sidebar-eyebrow">{t(language, "sideQuickTitle")}</span><button onClick={() => onSelect(3)}><Icon name="music" size={14} /><span>{t(language, "sidebarInterestMusic")}</span><Icon name="arrow" size={11} /></button><button onClick={() => onSelect(8)}><Icon name="chat" size={14} /><span>{t(language, "sidebarInterestPhotos")}</span><Icon name="arrow" size={11} /></button></div>
+    <div className="sidebar-greeting"><span className="sidebar-star"><Icon name="spark" size={25} /></span><span className="sidebar-eyebrow">{t(language, "sidebarGreetingLabel")}</span><h2>{t(language, "sideTitle")}</h2><p>{t(language, "sideBody")}</p><span className="sidebar-signature">{text(viewProfile.nickname, language)}<span>.</span></span><button className="sidebar-contact" onClick={() => onSelect(visibleTabIndex("lien-he"))}>{t(language, "sideContact")}<Icon name="arrow" size={14} /></button><span className="postcard-corner" aria-hidden="true" /></div>
+    <div className="sidebar-interests"><span className="sidebar-eyebrow">{t(language, "sideQuickTitle")}</span><button onClick={() => onSelect(visibleTabIndex("so-thich"))}><Icon name="music" size={14} /><span>{t(language, "sidebarInterestMusic")}</span><Icon name="arrow" size={11} /></button><button onClick={() => onSelect(visibleTabIndex("lien-he"))}><Icon name="chat" size={14} /><span>{t(language, "sidebarInterestPhotos")}</span><Icon name="arrow" size={11} /></button></div>
     <span className="sidebar-bottom-note"><span />{t(language, "sidebarBottom")}</span>
   </aside>;
 }
@@ -321,7 +340,7 @@ export default function App() {
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
   });
   const tabFromHash = () => {
-    const index = tabs.findIndex((tab) => `#${tab.id}` === window.location.hash);
+    const index = visibleTabs.findIndex((tab) => `#${tab.id}` === window.location.hash);
     return index < 0 ? 0 : index;
   };
   const [active, setActive] = useState(tabFromHash);
@@ -525,7 +544,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", updateFromHash);
   }, []);
   useEffect(() => {
-    const hash = `#${tabs[active].id}`;
+    const hash = `#${visibleTabs[active].id}`;
     if (window.location.hash !== hash) window.history.replaceState(null, "", hash);
   }, [active]);
   useEffect(() => {
@@ -539,10 +558,10 @@ export default function App() {
   }, [active]);
   function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number;
-    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+    if (event.key === "ArrowRight") next = (index + 1) % visibleTabs.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + visibleTabs.length) % visibleTabs.length;
     else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = tabs.length - 1;
+    else if (event.key === "End") next = visibleTabs.length - 1;
     else return;
     event.preventDefault(); setActive(next);
     tabList.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus({ preventScroll: true });
@@ -551,12 +570,12 @@ export default function App() {
     <DesktopSidebar side="left" active={active} onSelect={setActive} />
     <div className="page-shell">
     <header className="site-header"><a className="wordmark" href="#" aria-label={t(language, "top")}><span className="brand-mark">hn<span>.</span></span><span className="brand-divider" /><span>{t(language, "tagline")}</span></a><div className="header-controls">{!authenticated && <button className="secondary-button owner-control" onClick={() => { setLoginError(""); setLoginOpen(true); }}>{uiText("login")}</button>}{authenticated && <><button className={`secondary-button owner-control${editMode ? " selected" : ""}`} aria-pressed={editMode} onClick={() => { if (editMode) void cancelEdits(); else setEditMode(true); }}>{uiText("edit")}</button><button className="secondary-button owner-control" onClick={() => void logout()}>{uiText("logout")}</button></>}<div className="language-toggle" role="group" aria-label={t(language, "language")}><button className={language === "vi" ? "selected" : ""} aria-pressed={language === "vi"} onClick={() => setLanguage("vi")} aria-label="Tiếng Việt">VI</button><span aria-hidden="true">|</span><button className={language === "en" ? "selected" : ""} aria-pressed={language === "en"} onClick={() => setLanguage("en")} aria-label="English">EN</button></div><span className="control-divider" /><ThemeToggle dark={dark} onToggle={() => setDark(!dark)} /></div></header>
-    <main><section className="hero" aria-labelledby="profile-name"><div className="hero-registration"><span><span />{t(language, "heroRegistration")}</span><span>{text(viewProfile.location, language)}</span></div><div className="hero-profile"><PhotoFrame /><div className="hero-identity"><p className="eyebrow">{t(language, "profile")}</p><h1 id="profile-name">{text(viewProfile.nickname, language)}<span>.</span></h1><p className="real-name">{text(viewProfile.fullName, language)}</p><div className="hero-interests"><button onClick={() => setActive(1)}><Icon name="code" size={12} />{t(language, "heroInterestSkills")}</button><span>·</span><button onClick={() => setActive(3)}><Icon name="music" size={12} />{t(language, "heroInterestHobbies")}</button><span>·</span><button onClick={() => setActive(8)}><Icon name="chat" size={12} />{t(language, "heroInterestContact")}</button></div></div><span className="hero-hello"><span className="hello-ring"><Icon name="spark" size={21} /></span><span>{t(language, "hello")}<small>{t(language, "sideGreeting")}</small></span></span></div>
+      <main><section className="hero" aria-labelledby="profile-name"><div className="hero-registration"><span><span />{t(language, "heroRegistration")}</span><span>{text(viewProfile.location, language)}</span></div><div className="hero-profile"><PhotoFrame /><div className="hero-identity"><p className="eyebrow">{t(language, "profile")}</p><h1 id="profile-name">{text(viewProfile.nickname, language)}<span>.</span></h1><p className="real-name">{text(viewProfile.fullName, language)}</p><div className="hero-interests"><button onClick={() => setActive(1)}><Icon name="code" size={12} />{t(language, "heroInterestSkills")}</button><span>·</span><button onClick={() => setActive(3)}><Icon name="music" size={12} />{t(language, "heroInterestHobbies")}</button><span>·</span><button onClick={() => setActive(visibleTabIndex("lien-he"))}><Icon name="chat" size={12} />{t(language, "heroInterestContact")}</button></div></div><span className="hero-hello"><span className="hello-ring"><Icon name="spark" size={21} /></span><span>{t(language, "hello")}<small>{t(language, "sideGreeting")}</small></span></span></div>
       {!hideEmpty && <div className="intro-area"><span className="intro-quote" aria-hidden="true">“</span>{text(viewProfile.intro, language) || <PlaceholderTag>{t(language, "introPlaceholder")}</PlaceholderTag>}<span className="intro-guides" aria-hidden="true"><i /><i /></span></div>}
       <div className="hero-bottom"><span><Icon name="pin" size={14} />{text(viewProfile.location, language) || <PlaceholderTag>{t(language, "locationPlaceholder")}</PlaceholderTag>}</span><span>{t(language, "heroNote")}<Icon name="spark" size={13} /></span></div></section>
-      <div className="tab-bar" role="tablist" aria-label={t(language, "tabList")} ref={tabList}>{tabs.map((tab, index) => <AppTab key={tab.id} index={index} active={active === index} onSelect={() => setActive(index)} onKeyDown={(event) => handleTabKey(event, index)} />)}</div>
+      <div className="tab-bar" role="tablist" aria-label={t(language, "tabList")} ref={tabList}>{visibleTabs.map((tab, index) => <AppTab key={tab.id} index={index} active={active === index} onSelect={() => setActive(index)} onKeyDown={(event) => handleTabKey(event, index)} />)}</div>
       <div className="content-toolbar"><span className="section-kicker"><span />{editMode ? t(language, "editCurrentSection") : active === 0 ? t(language, "welcome") : t(language, "more")}</span>{!editMode && <button className={`empty-toggle${hideEmpty ? " enabled" : ""}`} aria-pressed={hideEmpty} onClick={() => setHideEmpty(!hideEmpty)}><Icon name={hideEmpty ? "eye-off" : "eye"} size={14} /><span>{hideEmpty ? t(language, "showEmpty") : t(language, "hideEmpty")}</span><span className="switch-track"><span /></span></button>}</div>
-      <section className="content-panel" role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`} tabIndex={0}><div key={active} className="panel-content"><div className="panel-heading"><div className="panel-title-group"><span className="panel-emblem"><Icon name={tabs[active].icon} size={21} /></span><div><h2>{active === 0 ? t(language, "who") : text(tabs[active].label, language)}</h2><p>{text(viewProfile.tabDescriptions[tabs[active].id], language)}</p></div></div><span className="section-number" aria-hidden="true">0{active + 1}<span>{t(language, "sectionCount")}</span></span></div>{editMode && adminContent ? <ProfileEditor activeTab={tabs[active].id} language={language} data={adminContent} setData={setAdminContent as React.Dispatch<React.SetStateAction<AdminContent>>} onUpload={resizeAndUpload} onImageError={reportImageFailure} /> : <TabContent active={tabs[active].id} onNavigate={setActive} />}</div>{!editMode && <><div className="panel-footnote"><Icon name="spark" size={14} /><span>{active === 8 ? t(language, "contactFootnote") : t(language, "defaultFootnote")}</span><span className="footnote-line" /></div><nav className="panel-navigation" aria-label={t(language, "panelNavigation")}><div className="chapter-progress" aria-label={`${language === "vi" ? "Mục" : "Section"} ${active + 1} ${language === "vi" ? "trên" : "of"} ${tabs.length}`}>{tabs.map((tab, index) => <button key={tab.id} className={index === active ? "current" : ""} aria-label={`${language === "vi" ? "Đến mục" : "Go to section"} ${text(tab.label, language)}`} aria-current={index === active ? "step" : undefined} onClick={() => setActive(index)} />)}</div><div className="panel-navigation-buttons"><button className="previous-panel icon-button" aria-label={t(language, "previousPanel")} onClick={() => setActive((active + tabs.length - 1) % tabs.length)}><Icon name="arrow" size={15} /></button><button className="next-panel" onClick={() => setActive((active + 1) % tabs.length)}><span>{t(language, "exploreNext")}<small>{text(tabs[(active + 1) % tabs.length].label, language)}</small></span><Icon name="arrow" size={17} /></button></div></nav></>}</section>
+      <section className="content-panel" role="tabpanel" id={`panel-${active}`} aria-labelledby={`tab-${active}`} tabIndex={0}><div key={active} className="panel-content"><div className="panel-heading"><div className="panel-title-group"><span className="panel-emblem"><Icon name={visibleTabs[active].icon} size={21} /></span><div><h2>{active === 0 ? t(language, "who") : text(visibleTabs[active].label, language)}</h2><p>{text(viewProfile.tabDescriptions[visibleTabs[active].id], language)}</p></div></div><span className="section-number" aria-hidden="true">0{active + 1}<span>{t(language, "sectionCount")}</span></span></div>{editMode && adminContent ? <ProfileEditor activeTab={visibleTabs[active].id} language={language} data={adminContent} setData={setAdminContent as React.Dispatch<React.SetStateAction<AdminContent>>} onUpload={resizeAndUpload} onImageError={reportImageFailure} /> : <TabContent active={visibleTabs[active].id} onNavigate={setActive} />}</div>{!editMode && <><div className="panel-footnote"><Icon name="spark" size={14} /><span>{visibleTabs[active].id === "lien-he" ? t(language, "contactFootnote") : t(language, "defaultFootnote")}</span><span className="footnote-line" /></div><nav className="panel-navigation" aria-label={t(language, "panelNavigation")}><div className="chapter-progress" aria-label={`${language === "vi" ? "Mục" : "Section"} ${active + 1} ${language === "vi" ? "trên" : "of"} ${visibleTabs.length}`}>{visibleTabs.map((tab, index) => <button key={tab.id} className={index === active ? "current" : ""} aria-label={`${language === "vi" ? "Đến mục" : "Go to section"} ${text(tab.label, language)}`} aria-current={index === active ? "step" : undefined} onClick={() => setActive(index)} />)}</div><div className="panel-navigation-buttons"><button className="previous-panel icon-button" aria-label={t(language, "previousPanel")} onClick={() => setActive((active + visibleTabs.length - 1) % visibleTabs.length)}><Icon name="arrow" size={15} /></button><button className="next-panel" onClick={() => setActive((active + 1) % visibleTabs.length)}><span>{t(language, "exploreNext")}<small>{text(visibleTabs[(active + 1) % visibleTabs.length].label, language)}</small></span><Icon name="arrow" size={17} /></button></div></nav></>}</section>
     </main><footer className="site-footer"><span>© 2026 {text(viewProfile.nickname, language)}<span className="footer-separator">/</span>{t(language, "footer")}</span><span className="footer-signoff">{t(language, "thanks")}<Icon name="arrow" size={15} /></span></footer>
     {editMode && adminContent && <div className="editor-sticky" role="region" aria-label={uiText("edit")}><span className={dirty ? "dirty-indicator is-dirty" : "dirty-indicator"}>{dirty ? uiText("dirty") : uiText("saveHint")}</span><button className="secondary-button" onClick={() => void exportBackup()} disabled={busy}>{uiText("export")}</button><label className="secondary-button import-button">{uiText("import")}<input type="file" accept="application/json,.json" onChange={importFile} /></label><button className="secondary-button" onClick={() => void cancelEdits()} disabled={busy}>{uiText("cancel")}</button><button className="primary-button" onClick={() => void saveEdits()} disabled={busy || !dirty}>{busy ? uiText("saving") : uiText("save")}</button>{saveError && <span className="save-error" role="alert">{saveError}</span>}</div>}
     {loginOpen && !authenticated && <dialog ref={loginDialog} className="modal login-modal" aria-labelledby="login-title" onCancel={(event) => { event.preventDefault(); setLoginOpen(false); }} onClose={() => setLoginOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) setLoginOpen(false); }}>
