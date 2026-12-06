@@ -82,9 +82,9 @@ function GalleryPhoto({ image }: { image: ViewProfile["images"][number] }) {
   const reportImageFailure = useContext(ImageErrorContext);
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [image.url]);
+  const caption = text(image.caption, language);
   return <figure className="gallery-photo" key={image.id}>
-    {failed ? <div className="gallery-image-failure"><Icon name="camera" size={22} /><span>{language === "vi" ? "Không tải được ảnh" : "Image could not be loaded"}</span></div> : <img src={image.url} alt={text(image.caption, language)} onError={() => { setFailed(true); reportImageFailure(image.url); }} />}
-    <figcaption>{text(image.caption, language) || <PlaceholderTag />}</figcaption>
+    {failed ? <div className="gallery-image-failure"><Icon name="camera" size={22} /><span>{language === "vi" ? "Không tải được ảnh" : "Image could not be loaded"}</span></div> : <img src={image.url} alt={caption || (language === "vi" ? "Ảnh trong thư viện" : "Gallery photo")} onError={() => { setFailed(true); reportImageFailure(image.url); }} />}
   </figure>;
 }
 
