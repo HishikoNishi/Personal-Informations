@@ -95,8 +95,11 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   if (imageMatch && request.method === "GET") {
     const image = await readImage(env.DB, imageMatch[1]);
     if (!image || image.visibility !== "public") return jsonResponse({ error: "Không tìm thấy ảnh." }, 404);
-    return new Response(image.bytes, { headers: {
+    const bytes = new Uint8Array(image.bytes);
+    if (!bytes.length || !hasImageMagic(image.mime, bytes)) return jsonResponse({ error: "Dữ liệu ảnh lưu trữ không hợp lệ." }, 500);
+    return new Response(bytes, { headers: {
       "Content-Type": image.mime,
+      "Content-Length": String(bytes.byteLength),
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "public, max-age=86400, immutable",
     } });

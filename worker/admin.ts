@@ -193,7 +193,9 @@ export async function adminRoute(request: Request, env: Env, pathname: string): 
   if (imageMatch && request.method === "GET") {
     const image = await readImage(env.DB, imageMatch[1]);
     if (!image) return json({ error: "Không tìm thấy ảnh." }, 404);
-    return new Response(image.bytes, { headers: { ...noStoreHeaders, "Content-Type": image.mime } });
+    const bytes = new Uint8Array(image.bytes);
+    if (!bytes.length || !imageMagicMatches(image.mime, bytes)) return json({ error: "Dữ liệu ảnh lưu trữ không hợp lệ." }, 500);
+    return new Response(bytes, { headers: { ...noStoreHeaders, "Content-Type": image.mime, "Content-Length": String(bytes.byteLength) } });
   }
   if (imageMatch && request.method === "DELETE") {
     await env.DB.prepare("DELETE FROM images WHERE id = ?").bind(imageMatch[1]).run();

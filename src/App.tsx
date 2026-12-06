@@ -4,7 +4,7 @@ import { tabs, type LocalizedText, type ProfileCell, type TabId } from "./data/p
 import { content, named, t, type Language } from "./i18n";
 import { bundledView, publicToView, type AdminContent, type ViewProfile } from "./content";
 import { ProfileEditor } from "./Editor";
-import type { SectionKey } from "../worker/model";
+import { MAX_IMAGE_BYTES, type SectionKey } from "../worker/model";
 
 declare global {
   interface Window {
@@ -263,7 +263,9 @@ export default function App() {
       } else if (!contentType.toLowerCase().startsWith("image/")) {
         setNotice(language === "vi" ? `Đường dẫn ảnh trả về ${contentType}, không phải dữ liệu ảnh · ${url}` : `Image URL returned ${contentType}, not image data · ${url}`);
       } else {
-        setNotice(language === "vi" ? `Máy chủ trả ảnh nhưng trình duyệt không giải mã được · ${url}` : `The server returned an image, but the browser could not decode it · ${url}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const prefix = Array.from(bytes.slice(0, 12), (byte) => byte.toString(16).padStart(2, "0")).join(" ") || "rỗng";
+        setNotice(language === "vi" ? `Ảnh trả về HTTP ${response.status} · ${contentType} · ${bytes.byteLength} byte · đầu tệp: ${prefix} · ${url}` : `Image response HTTP ${response.status} · ${contentType} · ${bytes.byteLength} bytes · file prefix: ${prefix} · ${url}`);
       }
     } catch {
       setNotice(language === "vi" ? `Không kết nối được tới đường dẫn ảnh · ${url}` : `Could not connect to the image URL · ${url}`);
@@ -414,11 +416,32 @@ export default function App() {
           const context = canvas.getContext("2d");
           if (!context) { image.close(); throw new Error(uiText("imageCompressionFailed")); }
           context.drawImage(image, 0, 0, canvas.width, canvas.height); image.close();
+          const makeJpegFallback = async () => {
+            const jpegCanvas = document.createElement("canvas"); jpegCanvas.width = canvas.width; jpegCanvas.height = canvas.height;
+            const jpegContext = jpegCanvas.getContext("2d");
+            if (!jpegContext) return null;
+            jpegContext.fillStyle = "#fff"; jpegContext.fillRect(0, 0, jpegCanvas.width, jpegCanvas.height); jpegContext.drawImage(canvas, 0, 0);
+            for (let jpegQuality = 0.82; jpegQuality >= 0.38; jpegQuality -= 0.1) {
+              const jpeg = await new Promise<Blob | null>((resolve) => jpegCanvas.toBlob(resolve, "image/jpeg", jpegQuality));
+              if (jpeg && jpeg.size <= MAX_IMAGE_BYTES) return jpeg;
+            }
+            return null;
+          };
           let blob: Blob | null = null; let quality = 0.88;
-          while (quality >= 0.38) { blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality)); if (blob && blob.size <= 600 * 1024) break; quality -= 0.1; }
+          while (quality >= 0.38) { blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality)); if (blob && blob.size <= MAX_IMAGE_BYTES) break; quality -= 0.1; }
           if (!blob) throw new Error(uiText("imageCompressionFailed"));
-          if (blob.size > 600 * 1024) throw new Error(uiText("imageTooLarge"));
-          const form = new FormData(); form.set("file", new File([blob], "upload.webp", { type: "image/webp" })); form.set("caption", JSON.stringify({ value: caption, visibility: "public" })); if (replaceId) form.set("replaceId", replaceId);
+          if (blob.size > MAX_IMAGE_BYTES) blob = await makeJpegFallback();
+          if (!blob) throw new Error(uiText("imageTooLarge"));
+          try { const decoded = await createImageBitmap(blob); decoded.close(); }
+          catch {
+            blob = await makeJpegFallback();
+            if (!blob) throw new Error(uiText("imageCompressionFailed"));
+            try { const decoded = await createImageBitmap(blob); decoded.close(); }
+            catch { throw new Error(uiText("imageCompressionFailed")); }
+          }
+          if (!["image/jpeg", "image/png", "image/webp"].includes(blob.type)) throw new Error(uiText("imageCompressionFailed"));
+          const extension = blob.type === "image/jpeg" ? "jpg" : blob.type === "image/png" ? "png" : "webp";
+          const form = new FormData(); form.set("file", new File([blob], `upload.${extension}`, { type: blob.type })); form.set("caption", JSON.stringify({ value: caption, visibility: "public" })); if (replaceId) form.set("replaceId", replaceId);
           const response = await api("/api/admin/images", { method: "POST", body: form }); const uploaded = await response.json() as AdminContent["images"][number];
           setAdminContent((previous) => previous ? { ...previous, images: previous.images.some((row) => row.id === uploaded.id) ? previous.images.map((row) => row.id === uploaded.id ? { ...uploaded, visibility: "public" as const } : row) : [...previous.images, { ...uploaded, visibility: "public" as const }], sections: active === 0 ? { ...previous.sections, hero: { ...previous.sections.hero, fields: { ...previous.sections.hero.fields, photo: { value: `/api/images/${uploaded.id}`, visibility: "public" } } } } : previous.sections } : previous);
           uploadedCount += 1;
