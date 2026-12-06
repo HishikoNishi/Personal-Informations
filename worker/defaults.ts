@@ -4,7 +4,7 @@ import type { EditableField, EditableItem, ProjectDocument, SectionDocument, Sec
 const localized = (value: { vi: string; en?: string }): EditableField => ({ value, visibility: "public" });
 const plain = (value: string): EditableField => ({ value, visibility: "public" });
 
-function cell(id: string, data: { label: { vi: string; en?: string }; value?: { vi: string; en?: string }; hint?: { vi: string; en?: string } }, visibility: Visibility): EditableItem {
+function cell(id: string, data: { label: { vi: string; en?: string }; value?: { vi: string; en?: string }; hint?: { vi: string; en?: string }; dateOfBirth?: string }, visibility: Visibility): EditableItem {
   return {
     id,
     visibility,
@@ -12,11 +12,12 @@ function cell(id: string, data: { label: { vi: string; en?: string }; value?: { 
       label: { ...localized(data.label), visibility },
       value: { ...localized(data.value ?? { vi: "" }), visibility },
       ...(data.hint ? { hint: { ...localized(data.hint), visibility } } : {}),
+      ...(data.dateOfBirth !== undefined ? { dateOfBirth: { ...plain(data.dateOfBirth), visibility } } : {}),
     },
   };
 }
 
-const publicCells = (key: string, cells: readonly { label: { vi: string; en?: string }; value?: { vi: string; en?: string }; hint?: { vi: string; en?: string } }[]) =>
+const publicCells = (key: string, cells: readonly { label: { vi: string; en?: string }; value?: { vi: string; en?: string }; hint?: { vi: string; en?: string }; dateOfBirth?: string }[]) =>
   cells.map((entry, index) => cell(`${key}-${index + 1}`, entry, "public"));
 
 const healthCells = profile.health.map((entry, index) => cell(`health-${index + 1}`, entry, "private"));

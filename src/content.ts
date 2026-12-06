@@ -56,7 +56,11 @@ function profileCells(section: unknown): ProfileCell[] {
     const label = asText(unwrap(row.label));
     const value = asText(unwrap(row.value));
     const hint = asText(unwrap(row.hint));
-    return { label, value, ...(Object.prototype.hasOwnProperty.call(row, "hint") ? { hint } : {}) };
+    return {
+      label, value,
+      ...(Object.prototype.hasOwnProperty.call(row, "hint") ? { hint } : {}),
+      ...(Object.prototype.hasOwnProperty.call(row, "dateOfBirth") ? { dateOfBirth: asString(unwrap(row.dateOfBirth)) } : {}),
+    };
   });
 }
 

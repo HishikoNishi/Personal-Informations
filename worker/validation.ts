@@ -45,6 +45,16 @@ function validateFieldMap(value: unknown, maxFields = 60): value is Record<strin
     if (Object.keys(field).some((fieldKey) => fieldKey !== "value" && fieldKey !== "visibility")) return false;
     if (["url", "repoUrl", "liveUrl"].includes(key) && !validHttpUrl(field.value)) return false;
     if (key === "photo" && (typeof field.value !== "string" || (field.value !== "" && !/^\/api\/images\/[A-Za-z0-9_-]{1,80}$/.test(field.value) && !validHttpUrl(field.value)))) return false;
+    if (key === "dateOfBirth") {
+      if (typeof field.value !== "string") return false;
+      if (field.value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(field.value)) return false;
+        const date = new Date(`${field.value}T00:00:00.000Z`);
+        if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== field.value) return false;
+        const now = new Date();
+        if (date.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) return false;
+      }
+    }
     if (key === "style" && (typeof field.value !== "string" || !(PROJECT_STYLES as readonly string[]).includes(field.value))) return false;
     if (key === "icon" && (typeof field.value !== "string" || !(ICONS as readonly string[]).includes(field.value))) return false;
     return validatePlain(field.value, key, 0, 50);

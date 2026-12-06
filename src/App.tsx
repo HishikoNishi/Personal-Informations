@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type FormEvent,
 import { Icon, type IconName } from "./Icons";
 import { tabs, type LocalizedText, type ProfileCell, type TabId } from "./data/profile";
 import { content, named, t, type Language } from "./i18n";
+import { ageFromBirthDate, formatBirthDate } from "./date";
 import { bundledView, publicToView, type AdminContent, type ViewProfile } from "./content";
 import { ProfileEditor } from "./Editor";
 import { MAX_IMAGE_BYTES, type SectionKey } from "../worker/model";
@@ -129,6 +130,23 @@ function CellGrid({ cells, numbered = true, health = false }: { cells: readonly 
   </div>;
 }
 
+function overviewWithBirthDate(cells: readonly ProfileCell[], language: Language): ProfileCell[] {
+  const ageIndex = cells.findIndex((cell) => cell.label.vi === "Tuổi" || cell.label.en === "Age");
+  if (ageIndex < 0) return [...cells];
+
+  const ageCell = cells[ageIndex];
+  const birthDate = ageCell.dateOfBirth ?? "";
+  const years = ageFromBirthDate(birthDate);
+  const formattedDate = formatBirthDate(birthDate, language);
+  const result = [...cells];
+  result[ageIndex] = { ...ageCell, value: years === null ? undefined : { vi: String(years), en: String(years) } };
+  result.splice(ageIndex + 1, 0, {
+    label: { vi: "Ngày sinh", en: "Date of birth" },
+    ...(formattedDate ? { value: { vi: formattedDate, en: formattedDate } } : {}),
+  });
+  return result;
+}
+
 function ProjectCard({ project, index }: { project: ViewProfile["projects"][number]; index: number }) {
   const language = useContext(LanguageContext);
   return <article className="project-card"><div className={`project-strip project-strip-${project.style}`}><div className={`project-art project-art-${project.style}`} aria-hidden="true">{project.style === "sage" ? <><span className="orbit orbit-one" /><span className="orbit orbit-two" /><span className="orbit-core" /></> : project.style === "music" ? <div className="sound-wave">{[18, 35, 25, 48, 36, 58, 29, 45, 20, 33, 15].map((height, i) => <i key={i} style={{ height }} />)}</div> : <><span className="clinic-cross">+</span><span className="clinic-line" /><span className="clinic-line second" /></>}</div><span className="project-symbol"><Icon name={project.icon} size={25} /></span><span className="project-index">0{index + 1}</span></div>
@@ -164,7 +182,7 @@ function TabContent({ active, onNavigate }: { active: TabId; onNavigate: (index:
   const language = useContext(LanguageContext);
   const viewProfile = useContext(ProfileContext);
   const hideEmpty = useContext(HideEmptyContext);
-  if (active === "tong-quan") return <><CellGrid cells={viewProfile.overview} /><OverviewDetails onNavigate={onNavigate} /></>;
+  if (active === "tong-quan") return <><CellGrid cells={overviewWithBirthDate(viewProfile.overview, language)} /><OverviewDetails onNavigate={onNavigate} /></>;
   if (active === "ky-nang") return <div className="info-grid skills-grid">{viewProfile.skills.map((group, i) => <InfoCell key={text(group.label, language)} label={text(group.label, language)} number={`0${i + 1}`} wide={i === viewProfile.skills.length - 1}><div className="chips">{group.items.map((item) => <Chip key={text(item, language)} variant={i === 0 ? "accent" : "default"}>{text(item, language)}</Chip>)}</div></InfoCell>)}</div>;
   if (active === "du-an") return <ProjectBrowser />;
   if (active === "so-thich") {

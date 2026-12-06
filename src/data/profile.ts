@@ -11,7 +11,7 @@ export type TabId =
   | "phong-cach"
   | "suc-khoe"
   | "lien-he";
-export type ProfileCell = { label: LocalizedText; value?: LocalizedText; hint?: LocalizedText };
+export type ProfileCell = { label: LocalizedText; value?: LocalizedText; hint?: LocalizedText; dateOfBirth?: string };
 export type Project = {
   name: LocalizedText;
   type: LocalizedText;
@@ -56,7 +56,7 @@ export const profile = {
   overview: [
     { label: { vi: "Biệt danh", en: "Nickname" }, value: { vi: "HishikoNíhi", en: "HishikoNíhi" } },
     { label: { vi: "Họ và tên", en: "Full name" }, value: { vi: "Trang Hùng Gia Bảo", en: "Trang Hùng Gia Bảo" } },
-    { label: { vi: "Tuổi", en: "Age" } },
+    { label: { vi: "Tuổi", en: "Age" }, dateOfBirth: "" },
     { label: { vi: "Nơi ở", en: "Location" }, value: { vi: "Khu vực Đà Nẵng, Việt Nam", en: "Da Nang area, Vietnam" } },
     { label: { vi: "Học vấn", en: "Education" }, value: { vi: "Tốt nghiệp cao đẳng ngành phát triển phần mềm", en: "Graduated from college with a degree in software development." } },
     { label: { vi: "Ngôn ngữ", en: "Languages" }, value: { vi: "Tiếng Việt và tiếng Anh, đang ôn IELTS.", en: "Vietnamese and English; currently preparing for IELTS." } },
