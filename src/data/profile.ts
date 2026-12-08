@@ -12,7 +12,7 @@ export type TabId =
   | "suc-khoe"
   | "lien-he"
   | "anh";
-export type ProfileCell = { label: LocalizedText; value?: LocalizedText; hint?: LocalizedText; dateOfBirth?: string };
+export type ProfileCell = { label: LocalizedText; value?: LocalizedText | LocalizedText[]; hint?: LocalizedText; dateOfBirth?: string };
 export type Project = {
   name: LocalizedText;
   type: LocalizedText;

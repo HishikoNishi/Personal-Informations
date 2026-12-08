@@ -126,7 +126,8 @@ function CellGrid({ cells, numbered = true, health = false }: { cells: readonly 
   const hideEmpty = useContext(HideEmptyContext);
   if (hideEmpty && cells.every((cell) => {
     const isAgeCell = cell.label.vi === "Tuổi" || cell.label.en === "Age";
-    return isAgeCell ? !cell.dateOfBirth : !text(cell.value, language);
+    const hasValue = Array.isArray(cell.value) ? cell.value.some((value) => text(value, language)) : text(cell.value, language);
+    return isAgeCell ? !cell.dateOfBirth : !hasValue;
   })) return <EmptyState />;
   return <div className={`info-grid${health ? " health-grid" : ""}`}>
     {cells.map((cell, i) => {
@@ -134,7 +135,7 @@ function CellGrid({ cells, numbered = true, health = false }: { cells: readonly 
       const age = isAgeCell && cell.dateOfBirth ? ageFromBirthDate(cell.dateOfBirth) : null;
       const birthDate = isAgeCell && cell.dateOfBirth ? formatBirthDate(cell.dateOfBirth, language) : "";
       return <InfoCell key={text(cell.label, language)} label={text(cell.label, language)} number={numbered ? `0${i + 1}` : undefined}>
-        {isAgeCell ? age !== null ? <>{language === "vi" ? `${age} tuổi` : `${age} years old`}{birthDate && <span className="birth-date-inline">· {language === "vi" ? "Ngày sinh" : "Date of birth"}: {birthDate}</span>}</> : null : cell.value && text(cell.value, language)}
+        {isAgeCell ? age !== null ? <>{language === "vi" ? `${age} tuổi` : `${age} years old`}{birthDate && <span className="birth-date-inline">· {language === "vi" ? "Ngày sinh" : "Date of birth"}: {birthDate}</span>}</> : null : Array.isArray(cell.value) ? <div className="chips profile-cell-values">{cell.value.filter((value) => text(value, language)).map((value, valueIndex) => <Chip key={`${text(cell.label, language)}-${valueIndex}`}>{text(value, language)}</Chip>)}</div> : cell.value && text(cell.value, language)}
       </InfoCell>;
     })}
   </div>;
@@ -282,7 +283,8 @@ function AppTab({ index, active, onSelect, onKeyDown }: { index: number; active:
 function OverviewDetails({ onNavigate }: { onNavigate: (index: number) => void }) {
   const language = useContext(LanguageContext);
   const viewProfile = useContext(ProfileContext);
-  const currentGoal = viewProfile.lifestyle[2]?.value;
+  const goalValue = viewProfile.lifestyle[2]?.value;
+  const currentGoal = Array.isArray(goalValue) ? goalValue.find((value) => text(value, language)) : goalValue;
   return <div className="overview-details">
     <article className="personal-note-card">
       <div className="detail-card-label"><Icon name="music" size={15} /><span>{t(language, "overviewDetailLabel")}</span></div>

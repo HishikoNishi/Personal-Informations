@@ -54,7 +54,8 @@ function profileCells(section: unknown): ProfileCell[] {
   return items(section).map((item) => {
     const row = itemFields(item);
     const label = asText(unwrap(row.label));
-    const value = asText(unwrap(row.value));
+    const rawValue = unwrap(row.value);
+    const value = Array.isArray(rawValue) ? rawValue.filter(isObject).map(asText) : asText(rawValue);
     const hint = asText(unwrap(row.hint));
     return {
       label, value,
